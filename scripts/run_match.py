@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Supervisor launching Gazebo Harmonic DART, robocon_sim_sensors,
+robocon_judge_node, isolated ros_gz_bridge instances, and autonomous TR/BR C++ nodes."""
+
+import argparse
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def clean_gz_env(extra_ld: list[str] | None = None) -> dict:
+    env = {
+        "HOME": os.environ.get("HOME", "/tmp"),
+        "PATH": "/usr/local/bin:/usr/bin:/bin",
+        "GZ_CONFIG_PATH": "/usr/share/gz",
+        "GZ_SIM_RESOURCE_PATH": str(ROOT / "sim" / "models"),
+    }
+    if extra_ld:
+        env["LD_LIBRARY_PATH"] = ":".join(extra_ld)
+    for k in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY"):
+        if k in os.environ:
+            env[k] = os.environ[k]
+    return env
+
+
+def active_install_base() -> Path:
+    env_base = os.environ.get("ROBOCON_INSTALL_BASE")
+    if env_base:
+        p = Path(env_base)
+        return p if p.is_absolute() else (ROOT / p)
+    for base in (ROOT / "verify-install", ROOT / "install"):
+        if (base / "robocon_mission" / "lib" / "robocon_mission" / "tr_node").exists():
+            return base
+    raise FileNotFoundError("Neither verify-install nor install contains built robocon binaries")
+
+
+def ros_env(domain_id: int, lib_dirs: list[str] | None = None) -> dict:
+    env = os.environ.copy()
+    env["ROS_DOMAIN_ID"] = str(domain_id)
+    ros_libs = [
+        "/opt/ros/jazzy/opt/gz_transport_vendor/lib",
+        "/opt/ros/jazzy/opt/gz_msgs_vendor/lib",
+        "/opt/ros/jazzy/opt/gz_math_vendor/lib",
+        "/opt/ros/jazzy/opt/gz_utils_vendor/lib",
+        "/opt/ros/jazzy/opt/gz_tools_vendor/lib",
+        "/opt/ros/jazzy/lib/x86_64-linux-gnu",
+        "/opt/ros/jazzy/lib",
+    ]
+    extra = (lib_dirs or []) + [p for p in ros_libs if os.path.isdir(p)]
+    cur_ld = env.get("LD_LIBRARY_PATH", "")
+    env["LD_LIBRARY_PATH"] = ":".join(extra + ([cur_ld] if cur_ld else []))
+    cur_ament = env.get("AMENT_PREFIX_PATH", "")
+    base = active_install_base()
+    ament_parts = [str(base / p) for p in ("robocon_core", "robocon_judge", "robocon_control",
+                                            "robocon_vision", "robocon_slam", "robocon_nav",
+                                            "robocon_mission") if (base / p).exists()] + ["/opt/ros/jazzy"]
+    env["AMENT_PREFIX_PATH"] = ":".join(ament_parts + ([cur_ament] if cur_ament else []))
+    return env
+
+
+def bridge_args(mapping_list: list[dict]) -> tuple[list[str], list[str]]:
+    topics = []
+    remaps = []
+    for m in mapping_list:
+        topics.append(f"{m['gz_topic']}@{m['ros_type']}{m['direction']}{m['gz_type']}")
+        if m["gz_topic"] != m["ros_topic"]:
+            remaps.extend(["-r", f"{m['gz_topic']}:={m['ros_topic']}"])
+    return topics, remaps
+
+
+def find_bin(pkg: str, exe: str) -> str:
+    cand = active_install_base() / pkg / "lib" / pkg / exe
+    if cand.exists():
+        return str(cand)
+    raise FileNotFoundError(f"Executable {pkg}/{exe} not found under {active_install_base()}")
+
+
+def find_lib_dirs() -> list[str]:
+    dirs = []
+    base = active_install_base()
+    for pkg in ("robocon_core", "robocon_judge", "robocon_control", "robocon_vision",
+                "robocon_slam", "robocon_nav", "robocon_mission"):
+        ld = base / pkg / "lib"
+        if ld.exists():
+            dirs.append(str(ld))
+    return dirs
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run ABU Robocon 2027 autonomous simulation match")
+    parser.add_argument("--team", choices=["red", "blue"], default="red")
+    parser.add_argument("--scenario", choices=["solo", "opponent_shared", "opponent_flip", "opponent_mustika"], default="solo")
+    parser.add_argument("--seconds", type=float, default=180.0)
+    parser.add_argument("--seed", type=int, default=41)
+    parser.add_argument("--target-towers", type=int, default=2)
+    parser.add_argument("--disable-mustika", action="store_true")
+    parser.add_argument("--headless", action="store_true")
+    parser.add_argument("--video", action="store_true")
+    parser.add_argument("--wall-timeout", type=float, default=240.0)
+    parser.add_argument("--rtf", type=float, default=1.0)
+    parser.add_argument("--output", type=Path, default=ROOT / "artifacts" / "match_run")
+    args = parser.parse_args()
+
+    args.output.mkdir(parents=True, exist_ok=True)
+    world_sdf = args.output / "world.sdf"
+    gen_cmd = [
+        sys.executable, str(ROOT / "scripts" / "generate_world.py"),
+        "--seed", str(args.seed),
+        "--robots", args.team,
+        "--rtf", str(args.rtf),
+        "--output", str(world_sdf),
+    ]
+    subprocess.run(gen_cmd, check=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "generate_robots.py")], check=True)
+
+    seeds_cfg = yaml.safe_load((ROOT / "config" / "seeds.yaml").read_text(encoding="utf-8"))
+    seed_prof = seeds_cfg.get("seed_profiles", {}).get(args.seed, {})
+    bridges_cfg = yaml.safe_load((ROOT / "config" / f"bridges_{args.team}.yaml").read_text(encoding="utf-8"))
+
+    lib_dirs = find_lib_dirs()
+    gz_env = clean_gz_env(lib_dirs)
+
+    procs: list[subprocess.Popen] = []
+    previous_sigterm = signal.getsignal(signal.SIGTERM)
+
+    def interrupt_match(_signum, _frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt_match)
+    try:
+        # 1. Gazebo Harmonic DARTsim
+        gz_log = open(args.output / "gz.log", "w")
+        gz_cmd = [
+            "/usr/bin/gz", "sim", "-s", "-r",
+            "--physics-engine", "/usr/lib/x86_64-linux-gnu/gz-physics-7/engine-plugins/libgz-physics7-dartsim-plugin.so.7",
+            str(world_sdf),
+        ]
+        procs.append(subprocess.Popen(gz_cmd, env=gz_env, stdout=gz_log, stderr=subprocess.STDOUT, start_new_session=True))
+        time.sleep(1.2)
+
+        # 2. Simulator-side raytraced sensor renderer (clean gz-transport13 env)
+        sens_log = open(args.output / "sim_sensors.log", "w")
+        sens_cmd = [
+            find_bin("robocon_judge", "robocon_sim_sensors"),
+            "--world", "robocon2027",
+            "--team", args.team,
+            "--seed", str(args.seed),
+            "--ambient", str(seed_prof.get("ambient_scale", 1.0)),
+            "--noise", str(seed_prof.get("sensor_noise_scale", 1.0)),
+            "--rate", "10",
+        ]
+        if args.video:
+            sens_cmd.extend(["--video-out", str(args.output / "match_demo.avi")])
+        procs.append(subprocess.Popen(sens_cmd, env=gz_env, stdout=sens_log, stderr=subprocess.STDOUT, start_new_session=True))
+
+        # 3. Independent Match Judge
+        judge_log = open(args.output / "judge.log", "w")
+        judge_cmd = [
+            find_bin("robocon_judge", "robocon_judge_node"),
+            "--world", "robocon2027",
+            "--output", str(args.output),
+            "--duration", str(args.seconds),
+            "--field-yaml", str(ROOT / "config" / "field_v1_1.yaml"),
+        ]
+        judge_proc = subprocess.Popen(judge_cmd, env=gz_env, stdout=judge_log, stderr=subprocess.STDOUT, start_new_session=True)
+        procs.append(judge_proc)
+
+        # 4. Isolated ros_gz_bridge instances (Rule 11.11)
+        for role_key in ("tr", "br"):
+            rcfg = bridges_cfg[role_key]
+            t_args, r_args = bridge_args(rcfg["mappings"])
+            pb_cmd = ["/opt/ros/jazzy/lib/ros_gz_bridge/parameter_bridge"] + t_args
+            if r_args:
+                pb_cmd += ["--ros-args"] + r_args
+            pb_log = open(args.output / f"bridge_{role_key}.log", "w")
+            procs.append(subprocess.Popen(
+                pb_cmd, env=ros_env(rcfg["ros_domain_id"], lib_dirs), stdout=pb_log, stderr=subprocess.STDOUT, start_new_session=True
+            ))
+
+        time.sleep(1.5)
+
+        # 5. Isolated TR and BR autonomous nodes
+        tr_cfg = bridges_cfg["tr"]
+        br_cfg = bridges_cfg["br"]
+        tr_cmd = [
+            find_bin("robocon_mission", "tr_node"),
+            "--ros-args",
+            "-p", f"team:={args.team}",
+            "-p", f"match_duration:={args.seconds}",
+            "-p", f"target_towers:={args.target_towers}",
+            "-p", f"enable_mustika:={'false' if args.disable_mustika else 'true'}",
+        ]
+        br_cmd = [
+            find_bin("robocon_mission", "br_node"),
+            "--ros-args",
+            "-p", f"team:={args.team}",
+            "-p", f"match_duration:={args.seconds}",
+            "-p", f"target_towers:={args.target_towers}",
+            "-p", f"enable_mustika:={'false' if args.disable_mustika else 'true'}",
+        ]
+        procs.append(subprocess.Popen(
+            tr_cmd, env=ros_env(tr_cfg["ros_domain_id"], lib_dirs),
+            stdout=open(args.output / "tr_node.log", "w"), stderr=subprocess.STDOUT, start_new_session=True
+        ))
+        procs.append(subprocess.Popen(
+            br_cmd, env=ros_env(br_cfg["ros_domain_id"], lib_dirs),
+            stdout=open(args.output / "br_node.log", "w"), stderr=subprocess.STDOUT, start_new_session=True
+        ))
+
+        t0 = time.monotonic()
+        while judge_proc.poll() is None:
+            if time.monotonic() - t0 > args.wall_timeout:
+                print(f"Wall timeout ({args.wall_timeout}s) exceeded; stopping match.", file=sys.stderr)
+                break
+            time.sleep(0.25)
+
+    except KeyboardInterrupt:
+        print("Match interrupted; stopping simulation processes.", file=sys.stderr)
+        return 130
+    finally:
+        for p in reversed(procs):
+            if p.poll() is None:
+                try:
+                    os.killpg(os.getpgid(p.pid), signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+        time.sleep(0.5)
+        for p in reversed(procs):
+            if p.poll() is None:
+                try:
+                    os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        for p in procs:
+            p.wait()
+        signal.signal(signal.SIGTERM, previous_sigterm)
+
+    score_path = args.output / "score.json"
+    if not score_path.exists():
+        print("ERROR: judge did not produce score.json", file=sys.stderr)
+        return 1
+    score = json.loads(score_path.read_text(encoding="utf-8"))
+    print(json.dumps(score, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

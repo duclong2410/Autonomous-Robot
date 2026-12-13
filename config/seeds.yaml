@@ -1,0 +1,41 @@
+# Locked Evaluation Seeds and Tolerance Perturbations (Rule 13.2)
+
+nominal_seed: 41
+evaluation_seeds: [41, 42, 43, 44, 45]
+
+seed_profiles:
+  41:
+    description: "Nominal lighting and nominal dimensions"
+    ambient_scale: 1.00
+    block_size_scale: 1.00
+    mass_scale: 1.00
+    pose_jitter_xy_m: 0.000
+    sensor_noise_scale: 1.00
+  42:
+    description: "Warm brighter lighting + slight positive block tolerance"
+    ambient_scale: 1.12
+    block_size_scale: 1.02
+    mass_scale: 1.05
+    pose_jitter_xy_m: 0.006
+    sensor_noise_scale: 1.10
+  43:
+    description: "Dimmer venue lighting + slight negative block tolerance"
+    ambient_scale: 0.85
+    block_size_scale: 0.98
+    mass_scale: 0.95
+    pose_jitter_xy_m: 0.008
+    sensor_noise_scale: 1.20
+  44:
+    description: "Asymmetric light + heavier blocks (+12%)"
+    ambient_scale: 0.95
+    block_size_scale: 1.01
+    mass_scale: 1.12
+    pose_jitter_xy_m: 0.005
+    sensor_noise_scale: 1.15
+  45:
+    description: "High sensor noise + lighter blocks (-10%)"
+    ambient_scale: 1.05
+    block_size_scale: 0.99
+    mass_scale: 0.90
+    pose_jitter_xy_m: 0.007
+    sensor_noise_scale: 1.35

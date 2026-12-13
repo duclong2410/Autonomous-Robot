@@ -1,0 +1,39 @@
+# ABU Robocon 2027 Official Rulebook V1.1 Constraints & Scoring Table
+
+match:
+  duration_seconds: 180.0
+  setup_seconds: 60.0
+  stability_window_seconds: 0.300
+  stability_max_linear_vel: 0.020
+
+robots:
+  max_initial_dims: [0.700, 0.700, 0.700]
+  max_extended_dims: [1.400, 1.000, 1.200]
+  max_combined_mass_kg: 60.0
+  carry_limit:
+    tr_blocks: 3
+    br_blocks: 2
+    with_mustika: 0
+
+scoring:
+  transfer_block_points: 5
+  level1:
+    earth_bottom: 10
+    earth_middle: 20
+    sky_top: 40
+  level2:
+    earth_bottom: 20
+    earth_middle: 40
+    sky_top: 80
+  mustika_enshrinement: 250
+
+sanctuary_mandate:
+  min_complete_towers: 2
+  min_shared_complete_towers: 1
+  permanent_once_achieved: true
+
+safety_margins:
+  # Experimental tower protection padding beyond building spot / tower envelope (Rule 6.6)
+  tower_protection_radius_m: 0.454
+  drag_push_displacement_threshold_m: 0.080
+  top_face_upright_cos_threshold: 0.900

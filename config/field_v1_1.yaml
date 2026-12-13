@@ -1,0 +1,226 @@
+# ABU Robocon 2027 ("The Pursuit of Mustika Nusantara")
+# Official Rulebook V1.1 & Appendix V1.1 (October 2026)
+# Single Source of Truth in SI units (meters, kilograms, radians, RGB 0..255)
+# Frame convention: origin (0,0,0) at center of Ground Area floor;
+# +x -> Blue Team side, -x -> Red Team side, +y -> Storage / Mustika side, +z -> Up.
+
+version: "V1.1"
+document_date: "2026-10"
+tolerance_ratio: 0.05
+
+field:
+  ground:
+    width_x: 11.000
+    length_y: 11.000
+    floor_z: 0.000
+    thickness: 0.040
+  boundaries:
+    outer_fence:
+      thickness: 0.050
+      height: 0.100
+      color_rgb: [100, 62, 0]
+    center_divider:
+      thickness: 0.030
+      height: 0.050
+      color_rgb: [100, 62, 0]
+      # Ground segments along x=0 (open at Ground Shared Sky [-4.85,-3.65], L1 [-3.0,3.0], Mustika Shared [3.75,4.75])
+      ground_segments_y:
+        - [-5.500, -4.850]
+        - [-3.650, -3.000]
+        - [3.000, 3.750]
+        - [4.750, 5.500]
+      # L1 segments along x=0 (open at L1 Shared [-2.97,-2.22], L2 [-1.5,1.5], L1 Shared [2.22,2.97])
+      l1_segments_y:
+        - [-2.220, -1.500]
+        - [1.500, 2.220]
+    l1_perimeter_barrier:
+      thickness: 0.030
+      height: 0.050
+      color_rgb: [190, 190, 185]
+      # Along x = +-2.985 (inner face +-2.970, outer face +-3.000), open at Transfer y in [-1.800, -0.800]
+      side_y_segments:
+        - [-3.000, -1.800]
+        - [-0.800, 3.000]
+
+  level1:
+    outer_size_x: 6.000
+    outer_size_y: 6.000
+    inner_size_x: 5.940
+    inner_size_y: 5.940
+    top_z: 0.600
+    thickness: 0.050
+    side_wall_color_rgb: [190, 190, 185]
+
+  level2:
+    size_x: 3.000
+    size_y: 3.000
+    top_z: 0.900
+    step_height_above_l1: 0.300
+    thickness: 0.300
+    floor_color_rgb: [190, 190, 185]
+    side_wall_color_rgb: [190, 190, 185]
+
+  shared_areas:
+    ground_sky:
+      center: [0.000, -4.250, 0.000]
+      size_x: 1.200
+      size_y: 1.200
+      grid_cells: 5
+      cell_size: 0.200
+      margin: 0.100
+      color_rgb: [245, 240, 200]
+    ground_mustika:
+      center: [0.000, 4.250, 0.000]
+      size_x: 1.000
+      size_y: 1.000
+      color_rgb: [245, 240, 200]
+    l1_south:
+      center: [0.000, -2.595, 0.600]
+      size_x: 1.000
+      size_y: 0.750
+      color_rgb: [245, 240, 200]
+    l1_north:
+      center: [0.000, 2.595, 0.600]
+      size_x: 1.000
+      size_y: 0.750
+      color_rgb: [245, 240, 200]
+    l2_all:
+      center: [0.000, 0.000, 0.900]
+      size_x: 3.000
+      size_y: 3.000
+
+  pillars:
+    mustika_pillar:
+      center: [0.000, 4.250]
+      base_z: 0.000
+      height: 0.500
+      outer_diameter: 0.270
+      receptacle_diameter: 0.180
+      receptacle_depth: 0.100
+      color_rgb: [100, 62, 0]
+    central_pillar:
+      center: [0.000, 0.000]
+      base_z: 0.900
+      height: 0.800
+      top_z: 1.700
+      outer_diameter: 0.270
+      receptacle_diameter: 0.180
+      receptacle_depth: 0.100
+      color_rgb: [100, 62, 0]
+
+  # Red side definitions (Blue is mirrored by x -> -x)
+  red_side:
+    ground_color_rgb: [240, 210, 210]
+    storage_color_rgb: [240, 210, 210]
+    start_retry_color_rgb: [223, 34, 34]
+    l1_color_rgb: [235, 180, 160]
+    stairs_color_rgb: [235, 180, 160]
+    ramp_color_rgb: [200, 150, 140]
+    transfer_color_rgb: [245, 170, 60]
+    l1_retry_color_rgb: [223, 34, 34]
+    start_retry_zones:
+      - name: "start_outer"
+        center: [-5.150, -5.150, 0.000]
+        size_x: 0.700
+        size_y: 0.700
+      - name: "start_inner"
+        center: [-4.350, -5.150, 0.000]
+        size_x: 0.700
+        size_y: 0.700
+    storage_area:
+      center: [-4.500, 5.000, 0.000]
+      size_x: 2.000
+      size_y: 1.000
+    transfer_area:
+      center: [-3.500, -1.300, 0.600]
+      size_x: 1.000
+      size_y: 1.000
+      top_z: 0.600
+      door_x: -3.000
+      door_y_min: -1.800
+      door_y_max: -0.800
+    ramp:
+      x_min: -4.000
+      x_max: -3.000
+      width_x: 1.000
+      y_bottom: 2.700
+      y_top: -0.800
+      horiz_length: 3.500
+      rise_z: 0.600
+      slope_rad: 0.169778
+    stairs:
+      x_min: -4.000
+      x_max: -3.000
+      width_x: 1.000
+      y_bottom: -2.700
+      y_top: -1.800
+      num_steps: 3
+      step_length: 0.300
+      step_height: 0.150
+    l1_retry_zone:
+      center: [-1.850, 2.620, 0.600]
+      size_x: 0.700
+      size_y: 0.700
+
+  blue_side:
+    ground_color_rgb: [170, 210, 230]
+    storage_color_rgb: [170, 210, 230]
+    start_retry_color_rgb: [50, 0, 255]
+    l1_color_rgb: [150, 215, 220]
+    stairs_color_rgb: [150, 215, 220]
+    ramp_color_rgb: [130, 180, 200]
+    transfer_color_rgb: [60, 170, 245]
+    l1_retry_color_rgb: [50, 0, 255]
+
+  building_spots:
+    size_x: 0.500
+    size_y: 0.500
+    color_rgb: [40, 100, 50]
+    spots:
+      - { id: "L1_RED_S",  level: 1, owner_zone: "red",    center: [-2.720, -2.720, 0.600] }
+      - { id: "L1_RED_N",  level: 1, owner_zone: "red",    center: [-2.720,  2.720, 0.600] }
+      - { id: "L1_SHR_S",  level: 1, owner_zone: "shared", center: [ 0.000, -2.720, 0.600] }
+      - { id: "L1_SHR_N",  level: 1, owner_zone: "shared", center: [ 0.000,  2.720, 0.600] }
+      - { id: "L1_BLU_S",  level: 1, owner_zone: "blue",   center: [ 2.720, -2.720, 0.600] }
+      - { id: "L1_BLU_N",  level: 1, owner_zone: "blue",   center: [ 2.720,  2.720, 0.600] }
+      - { id: "L2_SW",     level: 2, owner_zone: "shared", center: [-1.250, -1.250, 0.900] }
+      - { id: "L2_NW",     level: 2, owner_zone: "shared", center: [-1.250,  1.250, 0.900] }
+      - { id: "L2_SE",     level: 2, owner_zone: "shared", center: [ 1.250, -1.250, 0.900] }
+      - { id: "L2_NE",     level: 2, owner_zone: "shared", center: [ 1.250,  1.250, 0.900] }
+
+objects:
+  earth_block:
+    size: 0.350
+    mass: 0.600
+    per_team: 20
+    storage_cols: 5
+    storage_rows: 2
+    storage_stack_height: 2
+    # 5 columns across 2.000m (center at -4.500), spacing 0.390m, 2 rows along y (center 5.000), spacing 0.450m
+    storage_x_offsets: [-0.780, -0.390, 0.000, 0.390, 0.780]
+    storage_y_offsets: [-0.225, 0.225]
+    red_rgb: [205, 42, 42]
+    blue_rgb: [36, 98, 210]
+
+  sky_block:
+    size: 0.200
+    mass: 0.220
+    count: 12
+    red_rgb: [220, 52, 48]
+    blue_rgb: [42, 118, 224]
+    # Rulebook Figure 4: 5x5 grid (row 0 = +y, row 4 = -y; col 0 = -x Red, col 4 = +x Blue)
+    # Value denotes direction of the RED half along field axes; BLUE half is opposite.
+    figure4_grid:
+      - ["+y", ".",  "-x", ".",  "-y"]
+      - [".",  "+x", ".",  "+x", "." ]
+      - ["-y", ".",  ".",  ".",  "+y"]
+      - [".",  "-x", ".",  "-x", "." ]
+      - ["+y", ".",  "+x", ".",  "-y"]
+
+  mustika:
+    diameter: 0.210
+    radius: 0.105
+    mass: 0.270
+    yellow_rgb: [242, 198, 24]
+    blue_rgb: [22, 92, 188]
+    initial_center: [0.000, 4.250, 0.505]

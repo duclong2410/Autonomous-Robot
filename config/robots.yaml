@@ -1,0 +1,80 @@
+# TR and BR Robot Kinematics, Geometry, Sensors & Control Parameters
+# Stowed <= 0.70 x 0.70 x 0.70 m; Extended <= 1.40 x 1.00 x 1.20 m; TR+BR <= 60 kg.
+
+team_defaults:
+  primary_team: "red"
+  tr_ros_domain_id: 11
+  br_ros_domain_id: 22
+
+tr_robot:
+  name: "tr"
+  mass_kg: 24.0
+  stowed_dims: [0.620, 0.560, 0.650]
+  wheel_separation: 0.460
+  wheel_radius: 0.080
+  start_zone: "start_outer"
+  lidar:
+    topic: "scan"
+    samples: 360
+    min_angle: -3.14159265
+    max_angle: 3.14159265
+    min_range: 0.08
+    max_range: 12.0
+    rate_hz: 10.0
+    noise_sigma: 0.008
+    mount_xyz: [0.220, 0.000, 0.220]
+  rgbd_camera:
+    width: 320
+    height: 240
+    hfov_rad: 1.04719755
+    near_clip: 0.10
+    far_clip: 12.0
+    rate_hz: 10.0
+    rgb_noise_sigma: 4.0
+    depth_noise_sigma: 0.006
+    # Mast-mounted camera can elevate up to z~1.12m above robot base (1.72m at Transfer) to see both towers
+    mount_xyz: [0.180, 0.000, 0.560]
+    mount_pitch_rad: 0.12
+  limits:
+    v_empty: 1.20
+    v_loaded: 0.80
+    v_ramp: 0.60
+    v_dock: 0.10
+    accel_loaded: 0.60
+    omega_max: 1.80
+
+br_robot:
+  name: "br"
+  mass_kg: 30.0
+  stowed_dims: [0.620, 0.560, 0.650]
+  wheel_separation: 0.460
+  wheel_radius: 0.080
+  start_zone: "start_inner"
+  lidar:
+    topic: "scan"
+    samples: 360
+    min_angle: -3.14159265
+    max_angle: 3.14159265
+    min_range: 0.08
+    max_range: 12.0
+    rate_hz: 10.0
+    noise_sigma: 0.008
+    mount_xyz: [0.220, 0.000, 0.220]
+  rgbd_camera:
+    width: 320
+    height: 240
+    hfov_rad: 1.04719755
+    near_clip: 0.10
+    far_clip: 12.0
+    rate_hz: 10.0
+    rgb_noise_sigma: 4.0
+    depth_noise_sigma: 0.006
+    mount_xyz: [0.180, 0.000, 0.520]
+    mount_pitch_rad: 0.18
+  limits:
+    v_empty: 1.10
+    v_loaded: 0.75
+    v_ramp: 0.55
+    v_dock: 0.10
+    accel_loaded: 0.55
+    omega_max: 1.60

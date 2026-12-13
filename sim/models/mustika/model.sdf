@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <model name="mustika">
+    <link name="link">
+      <inertial><mass>0.270000</mass><inertia><ixx>0.001191</ixx><iyy>0.001191</iyy><izz>0.001191</izz></inertia></inertial>
+      <collision name="collision">
+        <geometry><sphere><radius>0.105000</radius></sphere></geometry>
+        <surface>
+          <friction><ode><mu>0.95</mu><mu2>0.95</mu2></ode></friction>
+          <bounce><restitution_coefficient>0.25</restitution_coefficient></bounce>
+        </surface>
+      </collision>
+      <visual name="yellow_core">
+        <geometry><sphere><radius>0.105000</radius></sphere></geometry>
+        <material><ambient>0.9490 0.7765 0.0941 1.0</ambient><diffuse>0.9490 0.7765 0.0941 1.0</diffuse></material>
+      </visual>
+      <visual name="blue_band">
+        <geometry><cylinder><radius>0.105210</radius><length>0.068250</length></cylinder></geometry>
+        <material><ambient>0.0863 0.3608 0.7373 1.0</ambient><diffuse>0.0863 0.3608 0.7373 1.0</diffuse></material>
+      </visual>
+    </link>
+  </model>
+</sdf>

@@ -1,0 +1,8 @@
+{"time":41.204,"team":"red","robot":"red_tr","object_id":"earth_red_18","rule":"8.1","kind":"TRANSFER","before":"in_transit","after":"in_transfer","detail":"+5 Transfer points awarded once"}
+{"time":56.496,"team":"red","robot":"","object_id":"earth_red_18","rule":"8.2","kind":"TOWER_LAYER","before":"empty","after":"earth1","detail":"Earth Block bottom layer placed on L1_RED_S"}
+{"time":73.398,"team":"red","robot":"red_tr","object_id":"earth_red_17","rule":"8.1","kind":"TRANSFER","before":"in_transit","after":"in_transfer","detail":"+5 Transfer points awarded once"}
+{"time":89.446,"team":"red","robot":"","object_id":"earth_red_17","rule":"8.2","kind":"TOWER_LAYER","before":"earth1","after":"earth2","detail":"Earth Block middle layer placed on L1_RED_S"}
+{"time":131.336,"team":"red","robot":"red_tr","object_id":"sky_06","rule":"8.1","kind":"TRANSFER","before":"in_transit","after":"in_transfer","detail":"+5 Transfer points awarded once"}
+{"time":149.872,"team":"red","robot":"red_br","object_id":"L1_RED_S","rule":"6.6.1","kind":"FORCED_RETRY","before":"tower_intact","after":"restoration_required","detail":"Tower displaced or collapsed"}
+{"time":180.008,"team":"neutral","robot":"","object_id":"","rule":"9.1.1","kind":"SNAPSHOT","before":"running","after":"ended","detail":"Buzzer at 180.0s"}
+{"time":180.008,"team":"neutral","robot":"","object_id":"","rule":"6.6.2","kind":"NEEDS_REVIEW","before":"scoring","after":"needs_review","detail":"Flagged for human/panel review"}

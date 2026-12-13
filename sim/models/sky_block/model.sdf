@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <model name="sky_block">
+    <link name="link">
+      <inertial><mass>0.220000</mass><inertia><ixx>0.001467</ixx><iyy>0.001467</iyy><izz>0.001467</izz></inertia></inertial>
+      <collision name="collision">
+        <geometry><box><size>0.200000 0.200000 0.200000</size></box></geometry>
+        <surface>
+          <friction><ode><mu>0.85</mu><mu2>0.85</mu2></ode></friction>
+          <contact><ode><kp>50000</kp><kd>500</kd></ode></contact>
+        </surface>
+      </collision>
+      <visual name="red_half">
+        <pose>0.050000 0 0 0 0 0</pose>
+        <geometry><box><size>0.100000 0.200000 0.200000</size></box></geometry>
+        <material><ambient>0.8627 0.2039 0.1882 1.0</ambient><diffuse>0.8627 0.2039 0.1882 1.0</diffuse></material>
+      </visual>
+      <visual name="blue_half">
+        <pose>-0.050000 0 0 0 0 0</pose>
+        <geometry><box><size>0.100000 0.200000 0.200000</size></box></geometry>
+        <material><ambient>0.1647 0.4627 0.8784 1.0</ambient><diffuse>0.1647 0.4627 0.8784 1.0</diffuse></material>
+      </visual>
+    </link>
+  </model>
+</sdf>

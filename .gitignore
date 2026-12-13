@@ -1,0 +1,29 @@
+# Colcon / CMake build artifacts
+build/
+install/
+log/
+verify-build/
+verify-install/
+verify-log/
+verify-test-log/
+
+# Runtime artifacts, logs, raw videos (kept out of Git)
+artifacts/*
+!artifacts/.gitkeep
+
+# Python / C++ caches
+__pycache__/
+*.py[cod]
+*.o
+*.so
+*.a
+.pytest_cache/
+.cache/
+
+# Media outputs
+*.avi
+*.mp4
+*.mkv
+*.pgm
+*.png
+!docs/*.png

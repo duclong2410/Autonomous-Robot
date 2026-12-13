@@ -1,0 +1,11 @@
+{
+  "sim_time": 180.008,
+  "winner": "red",
+  "tie_breaker_used": "total_score",
+  "needs_review": true,
+  "failure_count": 0,
+  "forced_retry_count": 1,
+  "voluntary_retry_count": 0,
+  "red": {"total_points":45,"transfer_points":15,"transfer_deliveries":3,"l1_block_points":30,"l2_block_points":0,"mustika_points":0,"sanctuary_mandate":false,"mustika_enshrined":false,"sky_blocks_on_top":0,"l2_blocks_placed":0,"l1_blocks_placed":2,"disqualified":false},
+  "blue": {"total_points":0,"transfer_points":0,"transfer_deliveries":0,"l1_block_points":0,"l2_block_points":0,"mustika_points":0,"sanctuary_mandate":false,"mustika_enshrined":false,"sky_blocks_on_top":0,"l2_blocks_placed":0,"l1_blocks_placed":0,"disqualified":false}
+}
