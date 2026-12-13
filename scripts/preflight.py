@@ -2,6 +2,7 @@
 """Preflight check for ABU Robocon 2027 workspace (zero system-package installs)."""
 
 import argparse
+import glob
 import os
 import shutil
 import subprocess
@@ -12,17 +13,16 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parent.parent
+ROS_ROOT = Path("/opt/ros") / os.environ.get("ROS_DISTRO", "lyrical")
+GZ_BIN = str(ROS_ROOT / "opt" / "gz_tools_vendor" / "bin" / "gz")
+BRIDGE_BIN = str(ROS_ROOT / "lib" / "ros_gz_bridge" / "parameter_bridge")
+DART_PLUGIN = str(ROS_ROOT / "opt" / "gz_physics_vendor" / "lib" / "gz-physics-9" / "engine-plugins" / "libgz-physics-dartsim-plugin.so.9")
+EMPTY_WORLD = str(ROS_ROOT / "opt" / "gz_sim_vendor" / "share" / "gz" / "gz-sim" / "worlds" / "empty.sdf")
 
 
 def clean_gz_env() -> dict:
-    env = {
-        "HOME": os.environ.get("HOME", "/tmp"),
-        "PATH": "/usr/local/bin:/usr/bin:/bin",
-        "GZ_CONFIG_PATH": "/usr/share/gz",
-    }
-    for k in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY"):
-        if k in os.environ:
-            env[k] = os.environ[k]
+    env = os.environ.copy()
+    env.pop("ROS_DOMAIN_ID", None)
     return env
 
 
@@ -46,10 +46,9 @@ def main() -> int:
         ("cmake", "cmake", None),
         ("colcon", "colcon", None),
         ("pkg-config", "pkg-config", None),
-        ("gz", "gz", "/usr/bin/gz"),
-        ("parameter_bridge", "parameter_bridge", "/opt/ros/jazzy/lib/ros_gz_bridge/parameter_bridge"),
-        ("bullet_physics", "bullet", "/usr/lib/x86_64-linux-gnu/gz-physics-7/engine-plugins/libgz-physics7-bullet-plugin.so.7"),
-        ("dartsim_physics", "dartsim", "/usr/lib/x86_64-linux-gnu/gz-physics-7/engine-plugins/libgz-physics7-dartsim-plugin.so.7"),
+        ("gz", "gz", GZ_BIN),
+        ("parameter_bridge", "parameter_bridge", BRIDGE_BIN),
+        ("dartsim_physics", "dartsim", DART_PLUGIN),
     ]:
         ok, detail = check_command(cmd, hint)
         if ok:
@@ -58,20 +57,24 @@ def main() -> int:
             errors.append(f"[FAIL] {label}: {detail}")
 
     # 2. pkg-config C++ libraries
-    for pkg in ("gz-transport13", "gz-msgs10", "gz-math7", "eigen3", "yaml-cpp", "opencv4"):
-        res = subprocess.run(["pkg-config", "--modversion", pkg], capture_output=True, text=True)
+    pkg_env = os.environ.copy()
+    gz_pc_dirs = sorted(glob.glob(str(ROS_ROOT / "opt" / "gz_*_vendor" / "lib" / "pkgconfig")))
+    cur_pc = pkg_env.get("PKG_CONFIG_PATH", "")
+    pkg_env["PKG_CONFIG_PATH"] = ":".join(gz_pc_dirs + ([cur_pc] if cur_pc else []))
+    for pkg in ("gz-transport", "gz-msgs", "gz-math", "eigen3", "yaml-cpp", "opencv4"):
+        res = subprocess.run(["pkg-config", "--modversion", pkg], env=pkg_env, capture_output=True, text=True)
         if res.returncode == 0:
             info.append(f"[OK] pkg-config {pkg}: {res.stdout.strip()}")
         else:
             errors.append(f"[FAIL] pkg-config {pkg}: not found")
 
-    # 3. ROS 2 Jazzy C++ headers
+    # 3. ROS 2 Lyrical C++ headers
     for hdr in (
-        "/opt/ros/jazzy/include/rclcpp/rclcpp/rclcpp.hpp",
-        "/opt/ros/jazzy/include/tf2_ros/tf2_ros/transform_broadcaster.h",
-        "/opt/ros/jazzy/include/sensor_msgs/sensor_msgs/msg/laser_scan.hpp",
-        "/opt/ros/jazzy/include/nav_msgs/nav_msgs/msg/occupancy_grid.hpp",
-        "/opt/ros/jazzy/include/vision_msgs/vision_msgs/msg/detection3_d_array.hpp",
+        str(ROS_ROOT / "include/rclcpp/rclcpp/rclcpp.hpp"),
+        str(ROS_ROOT / "include/tf2_ros/tf2_ros/transform_broadcaster.hpp"),
+        str(ROS_ROOT / "include/sensor_msgs/sensor_msgs/msg/laser_scan.hpp"),
+        str(ROS_ROOT / "include/nav_msgs/nav_msgs/msg/occupancy_grid.hpp"),
+        str(ROS_ROOT / "include/vision_msgs/vision_msgs/msg/detection3_d_array.hpp"),
     ):
         if os.path.exists(hdr):
             info.append(f"[OK] header: {os.path.basename(hdr)}")
@@ -110,17 +113,17 @@ def main() -> int:
             errors.append(f"[FAIL] YAML parse error in {rel}: {exc}")
 
     # 6. Headless Gazebo DARTsim physics smoke test
-    if not args.skip_gz_smoke and os.path.exists("/usr/bin/gz"):
+    if not args.skip_gz_smoke and os.path.exists(GZ_BIN):
         import signal
         cmd = [
-            "/usr/bin/gz", "sim", "-s", "-r",
-            "--physics-engine", "/usr/lib/x86_64-linux-gnu/gz-physics-7/engine-plugins/libgz-physics7-dartsim-plugin.so.7",
-            "/usr/share/gz/gz-sim8/worlds/empty.sdf",
+            GZ_BIN, "sim", "-s", "-r",
+            "--physics-engine", DART_PLUGIN,
+            EMPTY_WORLD,
         ]
         gz_proc = None
         try:
             gz_proc = subprocess.Popen(cmd, env=clean_gz_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-            res = subprocess.run(["/usr/bin/gz", "topic", "-e", "-t", "/world/empty/clock", "-n", "1"], env=clean_gz_env(), capture_output=True, text=True, timeout=10)
+            res = subprocess.run([GZ_BIN, "topic", "-e", "-t", "/world/empty/clock", "-n", "1"], env=clean_gz_env(), capture_output=True, text=True, timeout=15)
             if res.returncode == 0 and "sec:" in res.stdout:
                 info.append("[OK] gz sim DARTsim headless smoke test (clock tick verified)")
             else:
@@ -134,9 +137,12 @@ def main() -> int:
                 except ProcessLookupError:
                     pass
 
-    # Report rendering status transparently
-    if not os.path.exists("/usr/share/gz/gz-rendering8"):
-        info.append("[INFO] /usr/share/gz/gz-rendering8 absent -> using robocon_sim_sensors raytracer (DARTsim physics stays in Gazebo)")
+    # Report rendering vendor status transparently
+    ogre_vendor = ROS_ROOT / "opt" / "gz_ogre_next_vendor"
+    if ogre_vendor.exists():
+        info.append(f"[OK] gz_ogre_next_vendor present: {ogre_vendor}")
+    else:
+        info.append("[INFO] gz_ogre_next_vendor absent -> using robocon_sim_sensors raytracer (DARTsim physics stays in Gazebo)")
 
     for line in info:
         print(line)

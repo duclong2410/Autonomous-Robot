@@ -21,8 +21,12 @@ target_include_directories(robocon_nav PUBLIC
   $<INSTALL_INTERFACE:include>
   ${EIGEN3_INCLUDE_DIRS}
 )
-ament_target_dependencies(robocon_nav PUBLIC
-  rclcpp nav_msgs geometry_msgs robocon_core robocon_slam
+target_link_libraries(robocon_nav PUBLIC
+  rclcpp::rclcpp
+  nav_msgs::nav_msgs
+  geometry_msgs::geometry_msgs
+  robocon_core::robocon_core
+  robocon_slam::robocon_slam
 )
 
 install(TARGETS robocon_nav

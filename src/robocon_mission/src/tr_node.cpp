@@ -58,6 +58,7 @@ class TransporterNode : public RobotAgentBase {
   bool sky_ref_valid_{false};
   Eigen::Vector2d sky_ref_xy_{Eigen::Vector2d::Zero()};
   bool pre_docked_{false};
+  bool tr_realign_back_{false};
   MandateObserver mandate_obs_;
 
   void Transition(Phase next) {
@@ -71,6 +72,7 @@ class TransporterNode : public RobotAgentBase {
     earth_ref_valid_ = false;
     sky_ref_valid_ = false;
     pre_docked_ = false;
+    tr_realign_back_ = false;
     navigator_.Reset();
   }
 
@@ -198,10 +200,10 @@ class TransporterNode : public RobotAgentBase {
           double dock_yaw = (team_ == Team::RED) ? 0.0 : M_PI;
           dock = {sky_ref_xy_.x() + dx, sky_ref_xy_.y(), dock_yaw};
           const double ex_pre = std::cos(dock.yaw) * (dock.x - cur_p.x) + std::sin(dock.yaw) * (dock.y - cur_p.y);
-          if ((!sky_ref_valid_ || ex_pre > 0.18) &&
+          if ((!sky_ref_valid_ || ex_pre > 0.05) &&
               std::hypot(cur_p.x - job.obj_world.x(), cur_p.y - job.obj_world.y()) < 1.60 &&
               std::abs(NormalizeAngle(cur_p.yaw - dock_yaw)) < 0.20 &&
-              std::abs(state_.w_wheel) < 0.25) {
+              std::abs(state_.w_wheel) < 0.40) {
             const auto reference = VisionPipeline::LocateGroundSky(
                 state_.latest_bgr, state_.latest_depth, state_.intr,
                 ComputeWorldCameraTransform(), job.obj_world.head<2>(), team_);
@@ -227,25 +229,33 @@ class TransporterNode : public RobotAgentBase {
         const double desired_yaw = NormalizeAngle(dock.yaw + lat_gain * std::clamp(2.4 * ey, -0.32, 0.32));
         const double err_yaw = NormalizeAngle(dock.yaw - cur_p.yaw);
         const double steer_err = NormalizeAngle(desired_yaw - cur_p.yaw);
-        const double ey_tol = (job.type == GripTarget::EARTH) ? 0.022 : 0.032;
+        const double ey_tol = (job.type == GripTarget::SKY) ? 0.045 : 0.035;
 
         if (std::abs(ex) < pos_tol && std::abs(ey) < ey_tol && std::abs(err_yaw) < yaw_tol &&
             std::abs(state_.v_wheel) < 0.06 && std::abs(state_.w_wheel) < 0.06) {
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = 0.0;
+          tr_realign_back_ = false;
           Transition(Phase::PICK_CLOSE);
-        } else if (std::abs(ex) < pos_tol && std::abs(ey) < ey_tol) {
+        } else if (!tr_realign_back_ && std::abs(ex) < pos_tol && std::abs(ey) < ey_tol) {
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = std::copysign(std::clamp(std::abs(2.4 * err_yaw), 0.10, 0.70), err_yaw);
-        } else if (ex < 0.05 && std::abs(ey) > ey_tol + 0.008) {
-          pre_docked_ = false;
         } else {
-          double v_cmd = std::clamp(1.3 * ex, -0.18, 0.28);
-          if (std::abs(ex) >= pos_tol && std::abs(v_cmd) < 0.065) {
-            v_cmd = std::copysign(0.065, ex);
+          if (!tr_realign_back_ && ex < 0.04 && std::abs(ey) >= ey_tol) {
+            tr_realign_back_ = true;
           }
-          last_cmd_.linear_v = v_cmd;
-          last_cmd_.angular_w = std::clamp(2.5 * steer_err, -0.65, 0.65);
+          if (tr_realign_back_) {
+            last_cmd_.linear_v = -0.22;
+            last_cmd_.angular_w = std::clamp(2.0 * err_yaw, -0.5, 0.5);
+            if (ex >= 0.55) tr_realign_back_ = false;
+          } else {
+            double v_cmd = std::clamp(1.3 * ex, -0.18, 0.28);
+            if (std::abs(ex) >= pos_tol && std::abs(v_cmd) < 0.065) {
+              v_cmd = std::copysign(0.065, ex);
+            }
+            last_cmd_.linear_v = v_cmd;
+            last_cmd_.angular_w = std::clamp(2.5 * steer_err, -0.65, 0.65);
+          }
         }
         break;
       }
@@ -257,11 +267,18 @@ class TransporterNode : public RobotAgentBase {
         last_cmd_.lift_z = (job.type == GripTarget::SKY)
                                ? -0.02
                                : (job.top_stacked ? 0.36 : 0.02);
-        last_cmd_.extend_x = 0.40;
-        if (elapsed <= 0.68) {
+        const bool bottom_earth = (job.type == GripTarget::EARTH && !job.top_stacked);
+        const bool ready_to_extend = !bottom_earth || (JointPos("lift_joint", 0.0) <= 0.06 || elapsed > 0.45);
+        if (ready_to_extend) {
+          last_cmd_.extend_x = 0.40;
+        } else {
+          last_cmd_.extend_x = 0.0;
+        }
+        const double close_t = bottom_earth ? 0.95 : 0.68;
+        if (elapsed <= close_t) {
           if (job.type == GripTarget::EARTH) {
-            last_cmd_.left_jaw = (team_ == Team::RED) ? -0.005 : -0.042;
-            last_cmd_.right_jaw = (team_ == Team::RED) ? -0.042 : -0.005;
+            last_cmd_.left_jaw = (team_ == Team::RED) ? 0.000 : -0.042;
+            last_cmd_.right_jaw = (team_ == Team::RED) ? -0.042 : 0.000;
           } else {
             last_cmd_.left_jaw = 0.025;
             last_cmd_.right_jaw = 0.025;
@@ -271,14 +288,17 @@ class TransporterNode : public RobotAgentBase {
           last_cmd_.left_jaw = stroke;
           last_cmd_.right_jaw = stroke;
         }
-        if (elapsed > 1.38) Transition(Phase::PICK_LIFT_CHECK);
+        if (elapsed > close_t + 0.70) Transition(Phase::PICK_LIFT_CHECK);
         break;
       }
 
       case Phase::PICK_LIFT_CHECK: {
         const auto& job = tasks_[task_idx_];
-        last_cmd_.lift_z = (job.type == GripTarget::SKY) ? 0.36 : (job.top_stacked ? 0.52 : 0.12);
-        if (elapsed > 0.45) last_cmd_.extend_x = 0.02;
+        const double pick_lift = (job.type == GripTarget::SKY) ? 0.36 : (job.top_stacked ? 0.52 : 0.24);
+        last_cmd_.lift_z = pick_lift;
+        if (elapsed > 0.65 && (JointPos("lift_joint", 0.0) >= pick_lift - 0.05 || elapsed > 1.10)) {
+          last_cmd_.extend_x = 0.02;
+        }
         if (lift_backup_t0_ < 0.0) {
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = 0.0;
@@ -350,22 +370,20 @@ class TransporterNode : public RobotAgentBase {
       }
 
       case Phase::CLIMB_RAMP_TO_TRANSFER: {
-        // Track center of 1.0m ramp straight up to north Transfer entry (-3.50, -0.95)
+        // Track center of 1.0m ramp straight up to north Transfer entry (-3.50, -0.86)
         Pose2D p = slam_.EstimatePose();
         double err_x = ramp_x - p.x;
         double desired_yaw = -0.5 * M_PI + std::clamp(1.2 * err_x, -0.25, 0.25);
         double err_yaw = NormalizeAngle(desired_yaw - p.yaw);
-        last_cmd_.linear_v = (p.y < -0.75) ? 0.30 : 0.80;
+        last_cmd_.linear_v = (p.y < -0.82) ? 0.25 : 0.65;
         last_cmd_.angular_w = std::clamp(2.0 * err_yaw, -0.8, 0.8);
-        double base_lift = (tasks_[task_idx_].type == GripTarget::SKY) ? 0.36 : 0.52;
-        last_cmd_.lift_z = (p.y < -0.55)
-                               ? ((tasks_[task_idx_].type == GripTarget::SKY) ? 0.18 : 0.22)
-                               : base_lift;
-        if (p.y <= -0.96) {
+        last_cmd_.lift_z = (tasks_[task_idx_].type == GripTarget::SKY) ? 0.24 : 0.34;
+        if ((p.y <= -0.88 && std::abs(state_.pitch) < 0.035 && slam_.CurrentLevel() == FloorLevel::LEVEL1) ||
+            (p.y <= -1.00 && std::abs(state_.pitch) < 0.045)) {
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = 0.0;
           Transition(Phase::PLACE_RELEASE);
-        } else if (elapsed > 10.5) {
+        } else if (elapsed > 15.0) {
           RCLCPP_WARN(get_logger(), "Transfer approach timed out with load still held");
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = 0.0;
@@ -375,22 +393,31 @@ class TransporterNode : public RobotAgentBase {
       }
 
       case Phase::PLACE_RELEASE: {
-        // Hold completely still once on Transfer so lift lowers block onto floor before jaw release
+        // Hold completely still once level on Transfer, open jaws, then raise clear before retracting
         last_cmd_.linear_v = 0.0;
         last_cmd_.angular_w = 0.0;
-        if (elapsed <= 1.45) {
-          last_cmd_.lift_z = (tasks_[task_idx_].type == GripTarget::SKY) ? 0.00 : 0.03;
-          last_cmd_.extend_x = 0.12;
-        }
-        if (elapsed > 1.00) {
-          last_cmd_.left_jaw = -0.035;
-          last_cmd_.right_jaw = -0.035;
-        }
-        if (elapsed > 1.45) {
+        const double carry_lift = (tasks_[task_idx_].type == GripTarget::SKY) ? 0.24 : 0.34;
+        if (elapsed < 0.65) {
+          // Stage 1: extend clear of TR 0.27m front chassis at carry height before lowering
+          last_cmd_.extend_x = 0.20;
+          last_cmd_.lift_z = carry_lift;
+        } else if (elapsed < 1.95) {
+          // Stage 2: lower straight down onto Transfer deck with zero chassis interference
+          last_cmd_.extend_x = 0.20;
+          last_cmd_.lift_z = (tasks_[task_idx_].type == GripTarget::SKY) ? -0.02 : 0.02;
+        } else if (elapsed < 2.40) {
+          // Stage 3: raise clear before retracting
+          last_cmd_.extend_x = 0.20;
+          last_cmd_.lift_z = 0.34;
+        } else {
           last_cmd_.extend_x = 0.0;
-          last_cmd_.lift_z = 0.18;
+          last_cmd_.lift_z = 0.34;
         }
-        if (elapsed > 1.75) {
+        if (elapsed >= 1.55) {
+          last_cmd_.left_jaw = -0.042;
+          last_cmd_.right_jaw = -0.042;
+        }
+        if (elapsed > 2.75) {
           pick_retries_ = 0;
           task_idx_++;
           if (enable_mustika_ && task_idx_ >= static_cast<size_t>(target_towers_ * 3)) {
@@ -416,7 +443,7 @@ class TransporterNode : public RobotAgentBase {
 
       case Phase::DESCEND_RAMP: {
         Pose2D p = slam_.EstimatePose();
-        last_cmd_.lift_z = 0.10;
+        last_cmd_.lift_z = (elapsed < 0.8) ? 0.34 : 0.10;
         last_cmd_.extend_x = 0.0;
         last_cmd_.cam_tilt = 0.0;
         last_cmd_.linear_v = -0.80;

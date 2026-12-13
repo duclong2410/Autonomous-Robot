@@ -4,11 +4,11 @@ Mô phỏng một đội TR và BR trên sân *The Pursuit of Mustika Nusantara*
 
 ## Chạy trên máy phát triển
 
-Dùng ROS 2 Jazzy C++, Gazebo Harmonic với DART, CMake, colcon, OpenCV C++, Eigen và yaml-cpp. Script dùng Python 3 cùng PyYAML và gọi trực tiếp các binary C++ đã build. Các lệnh sau chạy bằng Bash từ gốc repository.
+Dùng ROS 2 Lyrical Luth C++, Gazebo Jetty với DART, CMake, colcon, OpenCV C++, Eigen và yaml-cpp. Script dùng Python 3 cùng PyYAML và gọi trực tiếp các binary C++ đã build. Các lệnh sau chạy bằng Bash từ gốc repository.
 
 ```bash
-source /opt/ros/jazzy/setup.bash
-export GZ_CONFIG_PATH="/usr/share/gz${GZ_CONFIG_PATH:+:${GZ_CONFIG_PATH}}"
+source /opt/ros/lyrical/setup.bash
+export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 export CMAKE_BUILD_PARALLEL_LEVEL=2
 python3 scripts/preflight.py --offline
 colcon build --executor sequential --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON

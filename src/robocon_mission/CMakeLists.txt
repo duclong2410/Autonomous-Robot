@@ -31,9 +31,20 @@ target_include_directories(robocon_mission_lib PUBLIC
   ${EIGEN3_INCLUDE_DIRS}
   ${OpenCV_INCLUDE_DIRS}
 )
-ament_target_dependencies(robocon_mission_lib PUBLIC
-  rclcpp rosgraph_msgs std_msgs sensor_msgs nav_msgs geometry_msgs vision_msgs tf2_ros
-  robocon_core robocon_control robocon_vision robocon_slam robocon_nav
+target_link_libraries(robocon_mission_lib PUBLIC
+  rclcpp::rclcpp
+  rosgraph_msgs::rosgraph_msgs
+  std_msgs::std_msgs
+  sensor_msgs::sensor_msgs
+  nav_msgs::nav_msgs
+  geometry_msgs::geometry_msgs
+  vision_msgs::vision_msgs
+  tf2_ros::tf2_ros
+  robocon_core::robocon_core
+  robocon_control::robocon_control
+  robocon_vision::robocon_vision
+  robocon_slam::robocon_slam
+  robocon_nav::robocon_nav
 )
 
 add_executable(tr_node src/tr_node.cpp)

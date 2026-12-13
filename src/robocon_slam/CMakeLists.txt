@@ -22,8 +22,13 @@ target_include_directories(robocon_slam PUBLIC
   $<INSTALL_INTERFACE:include>
   ${EIGEN3_INCLUDE_DIRS}
 )
-ament_target_dependencies(robocon_slam PUBLIC
-  rclcpp sensor_msgs nav_msgs geometry_msgs tf2_ros robocon_core
+target_link_libraries(robocon_slam PUBLIC
+  rclcpp::rclcpp
+  sensor_msgs::sensor_msgs
+  nav_msgs::nav_msgs
+  geometry_msgs::geometry_msgs
+  tf2_ros::tf2_ros
+  robocon_core::robocon_core
 )
 
 install(TARGETS robocon_slam

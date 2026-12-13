@@ -10,8 +10,10 @@ find_package(robocon_core REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(OpenCV REQUIRED)
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(GZ_TRANSPORT REQUIRED gz-transport13)
-pkg_check_modules(GZ_MSGS REQUIRED gz-msgs10)
+find_package(gz_transport_vendor REQUIRED)
+find_package(gz-transport REQUIRED)
+find_package(gz_msgs_vendor REQUIRED)
+find_package(gz-msgs REQUIRED)
 pkg_check_modules(YAML_CPP REQUIRED yaml-cpp)
 
 add_library(robocon_judge_lib SHARED
@@ -28,22 +30,16 @@ target_link_libraries(robocon_judge_lib PUBLIC
   ${YAML_CPP_LIBRARIES}
 )
 
-# Standalone Gazebo Transport binaries (system gz-transport13, zero rclcpp dependency)
+# Standalone Gazebo Transport binaries (gz-transport15 / gz-msgs12, zero rclcpp dependency)
 add_executable(robocon_judge_node src/robocon_judge_node.cpp)
 target_include_directories(robocon_judge_node PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/include
-  ${GZ_TRANSPORT_INCLUDE_DIRS}
-  ${GZ_MSGS_INCLUDE_DIRS}
   ${OpenCV_INCLUDE_DIRS}
-)
-target_link_directories(robocon_judge_node PRIVATE
-  ${GZ_TRANSPORT_LIBRARY_DIRS}
-  ${GZ_MSGS_LIBRARY_DIRS}
 )
 target_link_libraries(robocon_judge_node
   robocon_judge_lib
-  ${GZ_TRANSPORT_LIBRARIES}
-  ${GZ_MSGS_LIBRARIES}
+  gz-transport::gz-transport
+  gz-msgs::gz-msgs
   ${OpenCV_LIBS}
 )
 
@@ -53,18 +49,12 @@ target_link_libraries(robocon_judge_offline robocon_judge_lib)
 add_executable(robocon_sim_sensors src/robocon_sim_sensors.cpp)
 target_include_directories(robocon_sim_sensors PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/include
-  ${GZ_TRANSPORT_INCLUDE_DIRS}
-  ${GZ_MSGS_INCLUDE_DIRS}
   ${OpenCV_INCLUDE_DIRS}
-)
-target_link_directories(robocon_sim_sensors PRIVATE
-  ${GZ_TRANSPORT_LIBRARY_DIRS}
-  ${GZ_MSGS_LIBRARY_DIRS}
 )
 target_link_libraries(robocon_sim_sensors
   robocon_core::robocon_core
-  ${GZ_TRANSPORT_LIBRARIES}
-  ${GZ_MSGS_LIBRARIES}
+  gz-transport::gz-transport
+  gz-msgs::gz-msgs
   ${OpenCV_LIBS}
   pthread
 )

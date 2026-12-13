@@ -26,9 +26,12 @@ target_include_directories(robocon_vision PUBLIC
 )
 target_link_libraries(robocon_vision PUBLIC
   ${OpenCV_LIBS}
-)
-ament_target_dependencies(robocon_vision PUBLIC
-  rclcpp sensor_msgs vision_msgs geometry_msgs tf2_ros robocon_core
+  rclcpp::rclcpp
+  sensor_msgs::sensor_msgs
+  vision_msgs::vision_msgs
+  geometry_msgs::geometry_msgs
+  tf2_ros::tf2_ros
+  robocon_core::robocon_core
 )
 
 install(TARGETS robocon_vision

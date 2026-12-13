@@ -61,6 +61,17 @@ def build_tr_sdf(team: str) -> str:
         <geometry><sphere><radius>0.035</radius></sphere></geometry>
         <material><ambient>0.2 0.2 0.2 1</ambient><diffuse>0.2 0.2 0.2 1</diffuse></material>
       </visual>
+      <!-- Passive belly support sphere (+17mm clearance on flat floor) so TR clears Transfer crest without excessive pitch -->
+      <collision name="caster_belly_col">
+        <pose>-0.015 0 -0.068 0 0 0</pose>
+        <geometry><sphere><radius>0.035</radius></sphere></geometry>
+        <surface><friction><ode><mu>0.02</mu><mu2>0.02</mu2></ode></friction></surface>
+      </collision>
+      <visual name="caster_belly_vis">
+        <pose>-0.015 0 -0.068 0 0 0</pose>
+        <geometry><sphere><radius>0.035</radius></sphere></geometry>
+        <material><ambient>0.2 0.2 0.2 1</ambient><diffuse>0.2 0.2 0.2 1</diffuse></material>
+      </visual>
       <!-- Mast column (height 0.45m from z=0.19 to 0.64) -->
       <collision name="mast_col">
         <pose>-0.08 0 0.28 0 0 0</pose>

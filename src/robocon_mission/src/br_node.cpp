@@ -10,7 +10,7 @@ class BuilderNode : public RobotAgentBase {
   BuilderNode() : RobotAgentBase("br_node", RobotRole::BR) {
     // 2 L1 towers: Exclusive L1_RED_S (-2.72,-2.72) and Shared L1_SHR_S (0,-2.72)
     spot_targets_ = {
-        {TeamX(-2.72), -2.72, 0.60},
+        {TeamX(-2.67), -2.67, 0.60},
         {TeamX( 0.00), -2.72, 0.60},
     };
   }
@@ -42,10 +42,14 @@ class BuilderNode : public RobotAgentBase {
   ClimbSequencer climber_;
   double climb_start_x_{0.0};
   bool pick_docked_{false};
+  bool pick_realign_back_{false};
   bool pick_grasp_ok_{false};
+  bool sky_post_roll_checked_{false};
+  bool spot_pre_staged_{false};
   double pick_act_t0_{0.0};
   double pick_backup_t0_{-1.0};
   int transfer_det_streak_{0};
+  int grip_lost_ticks_{0};
   double transfer_det_cam_stamp_{-1.0};
   double transfer_wait_log_t_{0.0};
   Eigen::Vector2d transfer_det_first_{Eigen::Vector2d::Zero()};
@@ -60,10 +64,14 @@ class BuilderNode : public RobotAgentBase {
     phase_ = next;
     phase_t0_ = state_.sim_time;
     pick_docked_ = false;
+    pick_realign_back_ = false;
     pick_grasp_ok_ = false;
+    sky_post_roll_checked_ = false;
+    spot_pre_staged_ = false;
     pick_act_t0_ = 0.0;
     pick_backup_t0_ = -1.0;
     transfer_det_streak_ = 0;
+    grip_lost_ticks_ = 0;
     transfer_det_cam_stamp_ = -1.0;
     transfer_wait_log_t_ = state_.sim_time;
     navigator_.Reset();
@@ -162,7 +170,7 @@ class BuilderNode : public RobotAgentBase {
         VisualClass want = (cur_layer_ < 2)
                                ? ((team_ == Team::RED) ? VisualClass::EARTH_RED : VisualClass::EARTH_BLUE)
                                : VisualClass::SKY_BLOCK;
-        const double max_resting_z = 0.600 + ((cur_layer_ < 2) ? 0.175 : 0.100) + 0.08;
+        const double max_resting_z = 0.600 + ((cur_layer_ < 2) ? 0.175 : 0.100) + 0.15;
         bool robot_in_transfer = false;
         for (const auto& d : latest_dets_) {
           if ((d.cls == VisualClass::EARTH_RED || d.cls == VisualClass::EARTH_BLUE) &&
@@ -199,7 +207,7 @@ class BuilderNode : public RobotAgentBase {
                 Eigen::Vector2d avg = transfer_det_accum_ / static_cast<double>(transfer_det_streak_);
                 double half_off = (cur_layer_ < 2) ? 0.165 : 0.095;
                 detected_pick_xy_.x() = avg.x() + ((team_ == Team::RED) ? -half_off : half_off);
-                detected_pick_xy_.y() = std::clamp(avg.y(), -1.72, -0.98);
+                detected_pick_xy_.y() = std::clamp(avg.y(), -1.50, -0.98);
                 cur_carry_ = (cur_layer_ < 2) ? GripTarget::EARTH : GripTarget::SKY;
                 RCLCPP_INFO(get_logger(), "[BR vision] Transfer target cls=%d raw=(%.3f,%.3f,%.3f) center=(%.3f,%.3f)",
                             static_cast<int>(d.cls), d.pos_world.x(), d.pos_world.y(), d.pos_world.z(),
@@ -251,26 +259,34 @@ class BuilderNode : public RobotAgentBase {
           const double desired_yaw = NormalizeAngle(dock.yaw + lat_gain * std::clamp(2.2 * ey, -0.35, 0.35));
           const double err_yaw = NormalizeAngle(dock.yaw - p.yaw);
           const double steer_err = NormalizeAngle(desired_yaw - p.yaw);
-          if (std::abs(ex) < 0.030 && std::abs(ey) < 0.050 && std::abs(err_yaw) < 0.045 &&
+          if (std::abs(ex) < 0.025 && std::abs(ey) < 0.035 && std::abs(err_yaw) < 0.030 &&
               std::abs(state_.v_wheel) < 0.06 && std::abs(state_.w_wheel) < 0.06) {
             last_cmd_.linear_v = 0.0;
             last_cmd_.angular_w = 0.0;
             pick_docked_ = true;
+            pick_realign_back_ = false;
             pick_act_t0_ = state_.sim_time;
-          } else if (elapsed > 10.0) {
+          } else if (elapsed > 14.0) {
             RCLCPP_WARN(get_logger(), "[BR dock timeout] layer=%d ex=%.3f ey=%.3f err_yaw=%.3f -> safe retreat",
                         cur_layer_, ex, ey, err_yaw);
             last_cmd_.linear_v = 0.0;
             last_cmd_.angular_w = 0.0;
             pick_docked_ = true;
+            pick_realign_back_ = false;
             pick_grasp_ok_ = false;
             pick_backup_t0_ = state_.sim_time;
-          } else if (ex < 0.10 && std::abs(ey) > 0.065) {
-            last_cmd_.linear_v = -0.18;
-            last_cmd_.angular_w = std::clamp(2.5 * err_yaw, -0.5, 0.5);
           } else {
-            last_cmd_.linear_v = std::clamp(1.4 * ex, -0.22, 0.26);
-            last_cmd_.angular_w = std::clamp(2.5 * steer_err, -0.70, 0.70);
+            if (!pick_realign_back_ && ex < 0.10 && std::abs(ey) >= 0.035) {
+              pick_realign_back_ = true;
+            }
+            if (pick_realign_back_) {
+              last_cmd_.linear_v = -0.22;
+              last_cmd_.angular_w = std::clamp(2.5 * err_yaw, -0.5, 0.5);
+              if (ex >= 0.35) pick_realign_back_ = false;
+            } else {
+              last_cmd_.linear_v = std::clamp(1.4 * ex, -0.22, 0.26);
+              last_cmd_.angular_w = std::clamp(2.5 * steer_err, -0.70, 0.70);
+            }
           }
           break;
         }
@@ -279,25 +295,38 @@ class BuilderNode : public RobotAgentBase {
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = 0.0;
           if (act_t < 1.05) last_cmd_.extend_x = 0.36;
-          double stroke = GripperClassifier::TargetJawStroke(cur_carry_);
+          double stroke = (cur_carry_ == GripTarget::SKY)
+                              ? 0.112
+                              : GripperClassifier::TargetJawStroke(cur_carry_);
           if (act_t > 0.62) {
-            last_cmd_.left_jaw = stroke;
-            last_cmd_.right_jaw = stroke;
+            if (cur_carry_ == GripTarget::SKY) {
+              last_cmd_.left_jaw = std::min(stroke, last_cmd_.left_jaw + 0.25 * dt);
+              last_cmd_.right_jaw = std::min(stroke, last_cmd_.right_jaw + 0.25 * dt);
+            } else {
+              last_cmd_.left_jaw = stroke;
+              last_cmd_.right_jaw = stroke;
+            }
           }
-          if (act_t > 1.08) {
-            last_cmd_.lift_z = (cur_carry_ == GripTarget::SKY) ? 0.82 : ((cur_layer_ == 0) ? 0.18 : 0.48);
-            last_cmd_.extend_x = 0.02;
-            // Figure 4 col 0/4 polarity: task 0 (y=-4.25) -> -pi/2, task 1 (y=-3.85) -> +pi/2
-            last_cmd_.wrist_roll = (cur_carry_ == GripTarget::SKY)
-                                       ? ((towers_done_ == 0) ? -1.5708 : 1.5708)
-                                       : 0.0;
+          const double carry_lift = (cur_carry_ == GripTarget::SKY) ? 0.52 : ((cur_layer_ == 0) ? 0.29 : 0.51);
+          const double carry_ext = (cur_carry_ == GripTarget::SKY) ? 0.04 : 0.14;
+          if (act_t > 1.05) {
+            // Smoothly ramp vertical lift (0.35 m/s) to prevent inertial downward slip in jaws
+            last_cmd_.lift_z = std::min(carry_lift, last_cmd_.lift_z + 0.35 * dt);
+            last_cmd_.wrist_roll = 0.0;
           }
-          if (act_t > 1.68) {
+          const bool lift_ready = (act_t > 1.35) &&
+                                  (JointPos("lift_joint", 0.0) >= carry_lift - 0.04 || act_t > 2.85);
+          if (lift_ready) {
+            // Smoothly ramp extend_x (0.35 m/s) to 0.14m (clear of chassis/LiDAR, zero retract shock)
+            last_cmd_.extend_x = std::max(carry_ext, last_cmd_.extend_x - 0.35 * dt);
+          }
+          if (lift_ready && (JointPos("extend_joint", 0.0) <= carry_ext + 0.03 || act_t > 3.65)) {
             pick_grasp_ok_ = GripperClassifier::VerifyGraspFromEncoders(
                 JointPos("left_jaw_joint"), JointPos("right_jaw_joint"), cur_carry_);
             Pose2D cur_p = slam_.EstimatePose();
-            RCLCPP_INFO(get_logger(), "[BR grasp] layer=%d ok=%d jaws=(%.3f,%.3f) roll=%.2f pose=(%.3f,%.3f,%.3f)",
-                        cur_layer_, pick_grasp_ok_ ? 1 : 0, JointPos("left_jaw_joint"),
+            RCLCPP_INFO(get_logger(), "[BR grasp] layer=%d ok=%d lift=%.3f ext=%.3f jaws=(%.3f,%.3f) roll=%.2f pose=(%.3f,%.3f,%.3f)",
+                        cur_layer_, pick_grasp_ok_ ? 1 : 0, JointPos("lift_joint", 0.0),
+                        JointPos("extend_joint", 0.0), JointPos("left_jaw_joint"),
                         JointPos("right_jaw_joint"), last_cmd_.wrist_roll, cur_p.x, cur_p.y, cur_p.yaw);
             if (!pick_grasp_ok_) {
               last_cmd_.left_jaw = -0.035;
@@ -309,10 +338,12 @@ class BuilderNode : public RobotAgentBase {
             pick_backup_t0_ = state_.sim_time;
           }
         } else {
-          // Back straight out of Transfer doorway before turning inside L1
+          // Back straight out of Transfer doorway until well inside L1 (|x| <= 2.24) before turning
           last_cmd_.linear_v = -0.45;
           last_cmd_.angular_w = 0.0;
-          if (state_.sim_time - pick_backup_t0_ >= 0.95) {
+          Pose2D bp = slam_.EstimatePose();
+          if ((state_.sim_time - pick_backup_t0_ >= 0.95 && std::abs(bp.x) <= 2.24) ||
+              state_.sim_time - pick_backup_t0_ >= 2.2) {
             last_cmd_.linear_v = 0.0;
             Transition(pick_grasp_ok_ ? Phase::GOTO_SPOT_BUILD : Phase::OBSERVE_TRANSFER);
           }
@@ -321,51 +352,121 @@ class BuilderNode : public RobotAgentBase {
       }
 
       case Phase::GOTO_SPOT_BUILD: {
-        const auto& sp = spot_targets_[static_cast<size_t>(towers_done_)];
-        // Diagonal 45-deg approach (0.61m standoff) keeps BR >28cm clear of SW L1 barriers and L1 center divider
-        const double d_off = 0.61 / std::sqrt(2.0);
-        Pose2D dock;
-        if (std::abs(sp.x() - TeamX(-2.72)) < 0.2) {
-          dock = {sp.x() + ((team_ == Team::RED) ? d_off : -d_off), sp.y() + d_off, TeamYaw(-0.75 * M_PI)};
-        } else {
-          dock = {sp.x() + ((team_ == Team::RED) ? -d_off : d_off), sp.y() + d_off, TeamYaw(-0.25 * M_PI)};
+        if (elapsed > 0.6) {
+          if (!GripperClassifier::VerifyGraspFromEncoders(
+                  JointPos("left_jaw_joint"), JointPos("right_jaw_joint"), cur_carry_)) {
+            grip_lost_ticks_++;
+          } else {
+            grip_lost_ticks_ = 0;
+          }
+          if (grip_lost_ticks_ >= 10) {
+            RCLCPP_WARN(get_logger(), "[BR grip lost] layer=%d -> aborting placement to protect tower", cur_layer_);
+            last_cmd_.linear_v = 0.0;
+            last_cmd_.angular_w = 0.0;
+            last_cmd_.left_jaw = -0.035;
+            last_cmd_.right_jaw = -0.035;
+            last_cmd_.extend_x = 0.0;
+            last_cmd_.wrist_roll = 0.0;
+            Transition((cur_layer_ == 2) ? Phase::DONE : Phase::OBSERVE_TRANSFER);
+            break;
+          }
         }
-        if (NavigateTo(dock, FloorLevel::LEVEL1, true, dt, true, 0.20, 0.05, 0.06)) {
-          Transition(Phase::PLACE_BLOCK);
+        const auto& sp = spot_targets_[static_cast<size_t>(towers_done_)];
+        // Diagonal 45-deg approach: stage at 0.85m standoff to finish yaw alignment well clear of placed tower,
+        // then glide straight in to 0.61m dock standoff without lateral swing.
+        const double d_off = 0.61 / std::sqrt(2.0);
+        const double pre_off = 0.85 / std::sqrt(2.0);
+        const bool is_excl = std::abs(sp.x() - TeamX(-2.72)) < 0.2;
+        const double sx = is_excl ? ((team_ == Team::RED) ? 1.0 : -1.0)
+                                  : ((team_ == Team::RED) ? -1.0 : 1.0);
+        const double yaw_dock = is_excl ? TeamYaw(-0.75 * M_PI) : TeamYaw(-0.25 * M_PI);
+        Pose2D pre_dock{sp.x() + sx * pre_off, sp.y() + pre_off, yaw_dock};
+        Pose2D dock{sp.x() + sx * d_off, sp.y() + d_off, yaw_dock};
+        if (!spot_pre_staged_) {
+          if (NavigateTo(pre_dock, FloorLevel::LEVEL1, true, dt, true, 0.22, 0.07, 0.09)) {
+            spot_pre_staged_ = true;
+          } else {
+            last_cmd_.linear_v = std::clamp(last_cmd_.linear_v, -0.25, 0.35);
+            last_cmd_.angular_w = std::clamp(last_cmd_.angular_w, -0.45, 0.45);
+          }
+        } else {
+          if (NavigateTo(dock, FloorLevel::LEVEL1, true, dt, true, 0.18, 0.03, 0.035)) {
+            Transition(Phase::PLACE_BLOCK);
+          } else {
+            last_cmd_.linear_v = std::clamp(last_cmd_.linear_v, -0.20, 0.25);
+            last_cmd_.angular_w = std::clamp(last_cmd_.angular_w, -0.35, 0.35);
+          }
         }
         break;
       }
 
       case Phase::PLACE_BLOCK: {
-        if (elapsed < 1.35) {
-          last_cmd_.extend_x = (cur_layer_ == 2) ? 0.35 : 0.29;
-        } else {
-          last_cmd_.extend_x = 0.0;
-        }
-        if (elapsed > 0.55 && elapsed < 1.35) {
-          last_cmd_.lift_z = (cur_layer_ == 0)
-                                 ? 0.06
-                                 : ((cur_layer_ == 1) ? 0.41 : ((towers_done_ == 0) ? 0.63 : 0.74));
-        }
-        if (elapsed > 1.05) {
-          last_cmd_.left_jaw = -0.035;
-          last_cmd_.right_jaw = -0.035;
-        }
-        if (elapsed > 1.50 && elapsed <= 2.35) {
-          last_cmd_.linear_v = -0.35;
+        if (cur_layer_ < 2) {
+          // Earth1 / Earth2: same extend_x=0.27 axis matches 0.61m standoff cleanly away from 5cm L1 perimeter barrier
+          const double ext_target = 0.27;
+          last_cmd_.linear_v = (elapsed >= 2.25 && elapsed <= 3.20) ? -0.25 : 0.0;
           last_cmd_.angular_w = 0.0;
+          if (elapsed < 0.65) {
+            last_cmd_.extend_x = ext_target;
+            last_cmd_.lift_z = (cur_layer_ == 0) ? 0.29 : 0.51;
+          } else if (elapsed < 3.20) {
+            last_cmd_.extend_x = ext_target;
+            last_cmd_.lift_z = (cur_layer_ == 0) ? 0.02 : 0.39;
+          } else {
+            last_cmd_.extend_x = 0.0;
+          }
+          if (elapsed >= 1.85) {
+            last_cmd_.left_jaw = -0.042;
+            last_cmd_.right_jaw = -0.042;
+          }
+          if (elapsed > 3.60) {
+            last_cmd_.wrist_roll = 0.0;
+            cur_layer_++;
+            Transition(Phase::OBSERVE_TRANSFER);
+          }
         } else {
-          last_cmd_.linear_v = 0.0;
+          // Sky staged roll when stopped, grip check before extending, then lift-before-retract release
+          last_cmd_.linear_v = (elapsed >= 3.85 && elapsed <= 4.70) ? -0.30 : 0.0;
           last_cmd_.angular_w = 0.0;
-        }
-        if (elapsed > 2.35) {
-          last_cmd_.wrist_roll = 0.0;
-          cur_layer_++;
-          if (cur_layer_ >= 3) {
+          if (elapsed >= 1.20 && !sky_post_roll_checked_) {
+            sky_post_roll_checked_ = true;
+            if (!GripperClassifier::VerifyGraspFromEncoders(
+                    JointPos("left_jaw_joint"), JointPos("right_jaw_joint"), cur_carry_)) {
+              RCLCPP_WARN(get_logger(), "[BR grip lost] layer=2 before extend -> aborting Sky placement to protect tower");
+              last_cmd_.left_jaw = -0.035;
+              last_cmd_.right_jaw = -0.035;
+              last_cmd_.extend_x = 0.0;
+              last_cmd_.wrist_roll = 0.0;
+              Transition(Phase::DONE);
+              break;
+            }
+          }
+          if (elapsed < 1.20) {
+            last_cmd_.extend_x = 0.04;
+            last_cmd_.lift_z = 0.82;
+            last_cmd_.wrist_roll = (towers_done_ == 0) ? -1.5708 : 1.5708;
+          } else if (elapsed < 2.00) {
+            last_cmd_.extend_x = 0.30;
+            last_cmd_.lift_z = 0.82;
+          } else if (elapsed < 3.05) {
+            last_cmd_.extend_x = 0.30;
+            last_cmd_.lift_z = (towers_done_ == 0) ? 0.62 : 0.74;
+          } else if (elapsed < 3.55) {
+            last_cmd_.extend_x = 0.30;
+            last_cmd_.lift_z = 0.86;
+          } else {
+            last_cmd_.extend_x = 0.0;
+          }
+          if (elapsed >= 2.65) {
+            last_cmd_.left_jaw = -0.035;
+            last_cmd_.right_jaw = -0.035;
+          }
+          if (elapsed > 4.70) {
+            last_cmd_.wrist_roll = 0.0;
             cur_layer_ = 0;
             towers_done_++;
+            Transition(Phase::OBSERVE_TRANSFER);
           }
-          Transition(Phase::OBSERVE_TRANSFER);
         }
         break;
       }

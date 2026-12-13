@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Supervisor launching Gazebo Harmonic DART, robocon_sim_sensors,
+"""Supervisor launching Gazebo Jetty DART, robocon_sim_sensors,
 robocon_judge_node, isolated ros_gz_bridge instances, and autonomous TR/BR C++ nodes."""
 
 import argparse
+import glob
 import json
 import os
 import signal
@@ -14,20 +15,20 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
+ROS_ROOT = Path("/opt/ros") / os.environ.get("ROS_DISTRO", "lyrical")
+GZ_BIN = str(ROS_ROOT / "opt" / "gz_tools_vendor" / "bin" / "gz")
+DART_PLUGIN = str(ROS_ROOT / "opt" / "gz_physics_vendor" / "lib" / "gz-physics-9" / "engine-plugins" / "libgz-physics-dartsim-plugin.so.9")
+BRIDGE_BIN = str(ROS_ROOT / "lib" / "ros_gz_bridge" / "parameter_bridge")
 
 
 def clean_gz_env(extra_ld: list[str] | None = None) -> dict:
-    env = {
-        "HOME": os.environ.get("HOME", "/tmp"),
-        "PATH": "/usr/local/bin:/usr/bin:/bin",
-        "GZ_CONFIG_PATH": "/usr/share/gz",
-        "GZ_SIM_RESOURCE_PATH": str(ROOT / "sim" / "models"),
-    }
-    if extra_ld:
-        env["LD_LIBRARY_PATH"] = ":".join(extra_ld)
-    for k in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY"):
-        if k in os.environ:
-            env[k] = os.environ[k]
+    env = os.environ.copy()
+    env.pop("ROS_DOMAIN_ID", None)
+    env["GZ_SIM_RESOURCE_PATH"] = str(ROOT / "sim" / "models")
+    gz_libs = sorted(glob.glob(str(ROS_ROOT / "opt" / "gz_*_vendor" / "lib")))
+    ld_parts = (extra_ld or []) + gz_libs + [str(ROS_ROOT / "lib" / "x86_64-linux-gnu"), str(ROS_ROOT / "lib")]
+    cur_ld = env.get("LD_LIBRARY_PATH", "")
+    env["LD_LIBRARY_PATH"] = ":".join([p for p in ld_parts if os.path.isdir(p)] + ([cur_ld] if cur_ld else []))
     return env
 
 
@@ -45,14 +46,10 @@ def active_install_base() -> Path:
 def ros_env(domain_id: int, lib_dirs: list[str] | None = None) -> dict:
     env = os.environ.copy()
     env["ROS_DOMAIN_ID"] = str(domain_id)
-    ros_libs = [
-        "/opt/ros/jazzy/opt/gz_transport_vendor/lib",
-        "/opt/ros/jazzy/opt/gz_msgs_vendor/lib",
-        "/opt/ros/jazzy/opt/gz_math_vendor/lib",
-        "/opt/ros/jazzy/opt/gz_utils_vendor/lib",
-        "/opt/ros/jazzy/opt/gz_tools_vendor/lib",
-        "/opt/ros/jazzy/lib/x86_64-linux-gnu",
-        "/opt/ros/jazzy/lib",
+    env["RMW_IMPLEMENTATION"] = "rmw_fastrtps_cpp"
+    ros_libs = sorted(glob.glob(str(ROS_ROOT / "opt" / "gz_*_vendor" / "lib"))) + [
+        str(ROS_ROOT / "lib" / "x86_64-linux-gnu"),
+        str(ROS_ROOT / "lib"),
     ]
     extra = (lib_dirs or []) + [p for p in ros_libs if os.path.isdir(p)]
     cur_ld = env.get("LD_LIBRARY_PATH", "")
@@ -61,7 +58,7 @@ def ros_env(domain_id: int, lib_dirs: list[str] | None = None) -> dict:
     base = active_install_base()
     ament_parts = [str(base / p) for p in ("robocon_core", "robocon_judge", "robocon_control",
                                             "robocon_vision", "robocon_slam", "robocon_nav",
-                                            "robocon_mission") if (base / p).exists()] + ["/opt/ros/jazzy"]
+                                            "robocon_mission") if (base / p).exists()] + [str(ROS_ROOT)]
     env["AMENT_PREFIX_PATH"] = ":".join(ament_parts + ([cur_ament] if cur_ament else []))
     return env
 
@@ -136,17 +133,17 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, interrupt_match)
     try:
-        # 1. Gazebo Harmonic DARTsim
+        # 1. Gazebo Jetty DARTsim
         gz_log = open(args.output / "gz.log", "w")
-        gz_cmd = [
-            "/usr/bin/gz", "sim", "-s", "-r",
-            "--physics-engine", "/usr/lib/x86_64-linux-gnu/gz-physics-7/engine-plugins/libgz-physics7-dartsim-plugin.so.7",
+        gz_cmd = [GZ_BIN, "sim"] + (["-s"] if args.headless else []) + [
+            "-r",
+            "--physics-engine", DART_PLUGIN,
             str(world_sdf),
         ]
         procs.append(subprocess.Popen(gz_cmd, env=gz_env, stdout=gz_log, stderr=subprocess.STDOUT, start_new_session=True))
         time.sleep(1.2)
 
-        # 2. Simulator-side raytraced sensor renderer (clean gz-transport13 env)
+        # 2. Simulator-side raytraced sensor renderer (clean gz-transport15 env)
         sens_log = open(args.output / "sim_sensors.log", "w")
         sens_cmd = [
             find_bin("robocon_judge", "robocon_sim_sensors"),
@@ -177,7 +174,7 @@ def main() -> int:
         for role_key in ("tr", "br"):
             rcfg = bridges_cfg[role_key]
             t_args, r_args = bridge_args(rcfg["mappings"])
-            pb_cmd = ["/opt/ros/jazzy/lib/ros_gz_bridge/parameter_bridge"] + t_args
+            pb_cmd = [BRIDGE_BIN] + t_args
             if r_args:
                 pb_cmd += ["--ros-args"] + r_args
             pb_log = open(args.output / f"bridge_{role_key}.log", "w")

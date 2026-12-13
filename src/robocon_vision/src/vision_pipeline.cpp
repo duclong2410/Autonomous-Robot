@@ -179,7 +179,7 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
       const Eigen::Vector3d world = world_from_camera * BackProject(col, row, depth, intr);
       const double x = forward_sign * (world.x() - nominal.x());
       if (world.z() >= 0.04 && world.z() <= 0.16 &&
-          x >= -0.27 && x <= 0.14 && std::abs(world.y() - nominal.y()) <= 0.21) {
+          x >= -0.32 && x <= 0.22 && std::abs(world.y() - nominal.y()) <= 0.28) {
         samples.emplace_back(x, world.y());
       }
     }
@@ -192,13 +192,36 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
   for (const auto& p : samples) {
     if (std::abs(p.x() - front) <= 0.045) face_y.push_back(p.y());
   }
-  if (face_y.size() < 10) return std::nullopt;
+  if (face_y.size() < 8) return std::nullopt;
   std::sort(face_y.begin(), face_y.end());
-  const double low = face_y[face_y.size() / 10];
-  const double high = face_y[face_y.size() - 1 - face_y.size() / 10];
-  if (high - low < 0.09 || high - low > 0.21) return std::nullopt;
-  return Eigen::Vector2d(nominal.x() + forward_sign * (front + 0.10),
-                         (low + high) / 2.0);
+  // Split into contiguous clusters separated by > 0.08 m so neighbor Sky blocks never merge
+  bool found = false;
+  double best_err = 1e9;
+  double best_cy = nominal.y();
+  size_t c_start = 0;
+  for (size_t i = 1; i <= face_y.size(); ++i) {
+    if (i == face_y.size() || (face_y[i] - face_y[i - 1]) > 0.08) {
+      const size_t n = i - c_start;
+      if (n >= 8) {
+        const size_t trim = n / 10;
+        const double c_low = face_y[c_start + trim];
+        const double c_high = face_y[i - 1 - trim];
+        const double w = c_high - c_low;
+        if (w >= 0.09 && w <= 0.24) {
+          const double cy = 0.5 * (c_low + c_high);
+          const double err = std::abs(cy - nominal.y());
+          if (err < best_err) {
+            best_err = err;
+            best_cy = cy;
+            found = true;
+          }
+        }
+      }
+      c_start = i;
+    }
+  }
+  if (!found) return std::nullopt;
+  return Eigen::Vector2d(nominal.x() + forward_sign * (front + 0.10), best_cy);
 }
 
 std::vector<VisionDetection> VisionPipeline::ProcessFrame(

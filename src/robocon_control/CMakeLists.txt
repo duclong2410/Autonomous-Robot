@@ -20,8 +20,13 @@ target_include_directories(robocon_control PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
 )
-ament_target_dependencies(robocon_control
-  rclcpp geometry_msgs std_msgs sensor_msgs nav_msgs robocon_core
+target_link_libraries(robocon_control PUBLIC
+  rclcpp::rclcpp
+  geometry_msgs::geometry_msgs
+  std_msgs::std_msgs
+  sensor_msgs::sensor_msgs
+  nav_msgs::nav_msgs
+  robocon_core::robocon_core
 )
 
 install(TARGETS robocon_control
