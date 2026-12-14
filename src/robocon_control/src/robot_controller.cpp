@@ -10,8 +10,8 @@ RosRobotDriver::RosRobotDriver(rclcpp::Node* node, const std::string& ns, bool i
   cam_tilt_pub_ = node->create_publisher<std_msgs::msg::Float64>(ns + "/cam_tilt/cmd_pos", 10);
   left_jaw_pub_ = node->create_publisher<std_msgs::msg::Float64>(ns + "/left_jaw/cmd_pos", 10);
   right_jaw_pub_ = node->create_publisher<std_msgs::msg::Float64>(ns + "/right_jaw/cmd_pos", 10);
+  wrist_pub_ = node->create_publisher<std_msgs::msg::Float64>(ns + "/wrist_roll/cmd_pos", 10);
   if (is_br_) {
-    wrist_pub_ = node->create_publisher<std_msgs::msg::Float64>(ns + "/wrist_roll/cmd_pos", 10);
     front_leg_pub_ = node->create_publisher<std_msgs::msg::Float64>(ns + "/front_leg/cmd_pos", 10);
     rear_leg_pub_ = node->create_publisher<std_msgs::msg::Float64>(ns + "/rear_leg/cmd_pos", 10);
     climb_wheel_pub_ = node->create_publisher<std_msgs::msg::Float64>(ns + "/climb_wheel/cmd_vel", 10);
@@ -35,8 +35,8 @@ void RosRobotDriver::Publish(const ActuatorCommand& cmd) {
   pub_f64(cam_tilt_pub_, cmd.cam_tilt);
   pub_f64(left_jaw_pub_, cmd.left_jaw);
   pub_f64(right_jaw_pub_, cmd.right_jaw);
+  pub_f64(wrist_pub_, cmd.wrist_roll);
   if (is_br_) {
-    pub_f64(wrist_pub_, cmd.wrist_roll);
     pub_f64(front_leg_pub_, cmd.front_leg);
     pub_f64(rear_leg_pub_, cmd.rear_leg);
     pub_f64(climb_wheel_pub_, cmd.climb_wheel_vel);

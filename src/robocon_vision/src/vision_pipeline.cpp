@@ -7,6 +7,55 @@
 
 namespace robocon {
 
+namespace {
+
+/// Return the minimum world Z above flat field decks, ramps, and curbs.
+double FieldDeckZMin(const Eigen::Vector3d& pw, double deck_clearance) {
+  if (std::abs(pw.x()) <= 1.52 && std::abs(pw.y()) <= 1.52) {
+    return 0.90 + deck_clearance;
+  }
+  if ((std::abs(pw.x()) <= 3.05 && std::abs(pw.y()) <= 3.05) ||
+      (std::abs(pw.x()) >= 2.95 && std::abs(pw.x()) <= 4.05 && pw.y() >= -1.85 && pw.y() <= -0.78)) {
+    return 0.60 + deck_clearance;
+  }
+  if (std::abs(pw.x()) >= 2.95 && std::abs(pw.x()) <= 4.05 && pw.y() > -0.78 && pw.y() <= 2.75) {
+    return std::clamp(0.60 * (2.70 - pw.y()) / 3.50, 0.0, 0.60) + deck_clearance + 0.020;
+  }
+  if (std::abs(pw.x()) >= 2.95 && std::abs(pw.x()) <= 4.05 && pw.y() >= -2.75 && pw.y() < -1.80) {
+    return 0.52;
+  }
+  return deck_clearance;
+}
+
+/// Zero out pixels whose 3D back-projection lies on field decks or outer arena curbs.
+template <typename OnRejected>
+void RejectDeckAndCurbPixels(cv::Mat& primary_mask, const cv::Mat& depth_m,
+                             const CameraIntrinsics& intr, const Eigen::Isometry3d& T_world_cam,
+                             double deck_clearance, bool reject_outer_curb, OnRejected on_rejected) {
+  if (T_world_cam.translation().z() <= 0.25) return;
+  for (int v = 0; v < primary_mask.rows; ++v) {
+    uint8_t* mrow = primary_mask.ptr<uint8_t>(v);
+    const float* drow = depth_m.ptr<float>(v);
+    for (int u = 0; u < primary_mask.cols; ++u) {
+      if (!mrow[u]) continue;
+      const float d = drow[u];
+      if (!std::isfinite(d) || d <= 0.12f || d >= 7.5f) continue;
+      const double pc_x = static_cast<double>(d);
+      const double pc_y = -(static_cast<double>(u) - intr.cx) * pc_x / intr.fx;
+      const double pc_z = -(static_cast<double>(v) - intr.cy) * pc_x / intr.fy;
+      const Eigen::Vector3d pw = T_world_cam * Eigen::Vector3d(pc_x, pc_y, pc_z);
+      const double z_min = FieldDeckZMin(pw, deck_clearance);
+      const bool outer_curb = reject_outer_curb && (std::abs(pw.x()) > 3.92 && pw.z() < 0.72);
+      if (pw.z() <= z_min || outer_curb) {
+        mrow[u] = 0;
+        on_rejected(v, u);
+      }
+    }
+  }
+}
+
+}  // namespace
+
 cv::Mat DecodeRgbImage(const sensor_msgs::msg::Image& msg) {
   if (msg.data.empty() || msg.height == 0 || msg.width == 0) return {};
   const int h = static_cast<int>(msg.height);
@@ -173,13 +222,15 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
   for (int row = 0; row < bgr.rows; row += 2) {
     for (int col = 0; col < bgr.cols; col += 2) {
       const auto pixel = bgr.at<cv::Vec3b>(row, col);
-      if (std::max(pixel[0], pixel[2]) < pixel[1] + 38) continue;
+      const bool is_rb = (std::max(pixel[0], pixel[2]) >= pixel[1] + 38);
+      const bool is_yellow = (pixel[2] >= 130 && pixel[1] >= 130 && pixel[0] <= 90);
+      if (!is_rb && !is_yellow) continue;
       const float depth = depth_m.at<float>(row, col);
       if (!std::isfinite(depth) || depth < 0.45f || depth > 1.70f) continue;
       const Eigen::Vector3d world = world_from_camera * BackProject(col, row, depth, intr);
       const double x = forward_sign * (world.x() - nominal.x());
       if (world.z() >= 0.04 && world.z() <= 0.16 &&
-          x >= -0.32 && x <= 0.22 && std::abs(world.y() - nominal.y()) <= 0.28) {
+          x >= -0.32 && x <= 0.22 && std::abs(world.y() - nominal.y()) <= 0.32) {
         samples.emplace_back(x, world.y());
       }
     }
@@ -196,7 +247,8 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
   std::sort(face_y.begin(), face_y.end());
   // Split into contiguous clusters separated by > 0.08 m so neighbor Sky blocks never merge
   bool found = false;
-  double best_err = 1e9;
+  const bool prefer_south = (nominal.y() < -4.05);
+  double best_score = 1e9;
   double best_cy = nominal.y();
   size_t c_start = 0;
   for (size_t i = 1; i <= face_y.size(); ++i) {
@@ -209,9 +261,10 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
         const double w = c_high - c_low;
         if (w >= 0.09 && w <= 0.24) {
           const double cy = 0.5 * (c_low + c_high);
-          const double err = std::abs(cy - nominal.y());
-          if (err < best_err) {
-            best_err = err;
+          // Disambiguate southernmost Sky row (y=-4.25: sky_06/sky_07) from y=-3.85 under SLAM drift
+          const double score = prefer_south ? cy : std::abs(cy - nominal.y());
+          if (score < best_score) {
+            best_score = score;
             best_cy = cy;
             found = true;
           }
@@ -240,8 +293,11 @@ std::vector<VisionDetection> VisionPipeline::ProcessFrame(
   cv::inRange(hsv, cv::Scalar(168, 95, 50), cv::Scalar(180, 255, 255), r2);
   cv::bitwise_or(r1, r2, mask_red);
   cv::inRange(hsv, cv::Scalar(98, 95, 50), cv::Scalar(132, 255, 255), mask_blue);
-  cv::inRange(hsv, cv::Scalar(18, 110, 80), cv::Scalar(35, 255, 255), mask_yellow);
+  cv::inRange(hsv, cv::Scalar(16, 75, 60), cv::Scalar(38, 255, 255), mask_yellow);
   cv::inRange(hsv, cv::Scalar(40, 70, 35), cv::Scalar(85, 255, 220), mask_green);
+
+  // Remove yellow floor/ramp/curb pixels before morphology so the Transfer floor cannot merge with a 0.20m Sky cube
+  RejectDeckAndCurbPixels(mask_yellow, depth_m, intr, T_world_cam, 0.035, true, [](int, int) {});
 
   for (cv::Mat* m : {&mask_red, &mask_blue, &mask_yellow, &mask_green}) {
     cv::morphologyEx(*m, *m, cv::MORPH_OPEN, k3);
@@ -261,10 +317,22 @@ std::vector<VisionDetection> VisionPipeline::ProcessFrame(
       double ratio = 0.0;
       if (EstimateMask3D(sub_mask, depth_m, intr, T_world_cam, pc, pw, dims, ratio)) {
         double max_d = dims.maxCoeff();
-        if (max_d >= 0.08 && max_d <= 0.30) {
+        if (max_d >= 0.08 && max_d <= 0.40) {
           VisionDetection d;
           d.track_id = next_track_id_++;
-          d.cls = VisualClass::MUSTIKA;
+          // Support instructor competition_ws 0.20m yellow Sky cubes on South Ground, Transfer, or Tower tops
+          const bool ground_sky_zone = (pw.y() < -3.0 && std::abs(pw.x()) < 1.2 && pw.z() < 0.28);
+          const bool transfer_sky_zone = (std::abs(pw.x()) > 2.95 && pw.y() > -1.85 && pw.y() < -0.75 &&
+                                          pw.z() > 0.58 && pw.z() < 0.88);
+          const bool tower_sky_zone = (std::abs(pw.x()) < 3.05 && pw.y() < 3.05 && pw.z() > 1.22);
+          if (ground_sky_zone || transfer_sky_zone || tower_sky_zone) {
+            d.cls = VisualClass::SKY_BLOCK;
+            d.sky_top = SkyTopColor::SPLIT;
+          } else if (max_d <= 0.30) {
+            d.cls = VisualClass::MUSTIKA;
+          } else {
+            continue;
+          }
           d.bbox_2d = rect;
           d.pos_cam = pc;
           d.pos_world = pw;
@@ -280,6 +348,12 @@ std::vector<VisionDetection> VisionPipeline::ProcessFrame(
   // 2. Merged Red+Blue mask for Sky Blocks (adjacent red & blue halves), plus pure Red/Blue Earth Blocks
   cv::Mat mask_rb;
   cv::bitwise_or(mask_red, mask_blue, mask_rb);
+  // Reject flat painted floor/ramp/curb surfaces in world Z before morphology so Transfer floor doesn't merge with blocks
+  RejectDeckAndCurbPixels(mask_rb, depth_m, intr, T_world_cam, 0.045, false,
+                          [&](int v, int u) {
+                            mask_red.at<uint8_t>(v, u) = 0;
+                            mask_blue.at<uint8_t>(v, u) = 0;
+                          });
   cv::Mat k5 = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(5, 5));
   cv::dilate(mask_rb, mask_rb, k5);
   {
@@ -305,6 +379,9 @@ std::vector<VisionDetection> VisionPipeline::ProcessFrame(
       if (dims.z() < 0.04 && max_dim > 0.45) continue;  // flat painted floor area
       if (max_dim > 0.75) continue;  // robot body or big wall
 
+      rect &= cv::Rect(0, 0, bgr.cols, bgr.rows);
+      if (rect.width <= 0 || rect.height <= 0) continue;
+
       int r_cnt = cv::countNonZero(mask_red(rect));
       int b_cnt = cv::countNonZero(mask_blue(rect));
       double tot = std::max(1, r_cnt + b_cnt);
@@ -326,8 +403,11 @@ std::vector<VisionDetection> VisionPipeline::ProcessFrame(
         det.cls = VisualClass::SKY_BLOCK;
         // Upper portion of bbox approximates top face
         cv::Rect top_roi = rect;
-        top_roi.height = std::max(4, rect.height / 3);
-        det.sky_top = ClassifySkyPatch(bgr(top_roi));
+        top_roi.height = std::max(1, rect.height / 3);
+        top_roi &= cv::Rect(0, 0, bgr.cols, bgr.rows);
+        det.sky_top = (top_roi.width > 0 && top_roi.height > 0)
+                          ? ClassifySkyPatch(bgr(top_roi))
+                          : SkyTopColor::UNKNOWN;
         if (det.sky_top == SkyTopColor::UNKNOWN) {
           det.sky_top = dual_color ? SkyTopColor::SPLIT : (r_frac > b_frac ? SkyTopColor::RED : SkyTopColor::BLUE);
         }

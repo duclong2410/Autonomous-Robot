@@ -148,6 +148,7 @@ void SlamEngine::Initialize(const Pose2D& initial_pose, FloorLevel initial_level
   cov_ = Eigen::Matrix3d::Identity() * 1e-3;
   gyro_bias_ = 0.0;
   ramp_travel_dist_ = 0.0;
+  ramp_net_z_ = 0.0;
   ramp_enter_time_ = 0.0;
   ramp_exit_time_ = 0.0;
   scan_count_on_layer_ = 0;
@@ -229,6 +230,7 @@ void SlamEngine::UpdateElevationState(double dt, double v_wheel, double front_le
           ramp_entry_level_ = FloorLevel::GROUND;
           level_ = FloorLevel::RAMP;
           ramp_travel_dist_ = 0.0;
+          ramp_net_z_ = 0.0;
           ramp_enter_time_ = 0.0;
           ramp_exit_time_ = 0.0;
         }
@@ -238,13 +240,18 @@ void SlamEngine::UpdateElevationState(double dt, double v_wheel, double front_le
       break;
     case FloorLevel::RAMP:
       ramp_travel_dist_ += std::abs(v_wheel) * dt;
+      ramp_net_z_ += -v_wheel * std::sin(pitch_) * dt;
       if (std::abs(pitch_) < 0.045) {
         ramp_exit_time_ += dt;
         if (ramp_exit_time_ >= 0.20) {
-          if (ramp_travel_dist_ <= 1.5) {
+          if (std::abs(ramp_net_z_) <= 0.25) {
             level_ = ramp_entry_level_;
-          } else if (ramp_travel_dist_ > 2.2) {
-            level_ = (ramp_entry_level_ == FloorLevel::GROUND) ? FloorLevel::LEVEL1 : FloorLevel::GROUND;
+          } else if (ramp_net_z_ > 0.30) {
+            level_ = FloorLevel::LEVEL1;
+            scan_count_on_layer_ = 0;
+            relocalize_scans_ = 6;
+          } else if (ramp_net_z_ < -0.30) {
+            level_ = FloorLevel::GROUND;
             scan_count_on_layer_ = 0;
             relocalize_scans_ = 6;
           } else {
@@ -267,6 +274,7 @@ void SlamEngine::UpdateElevationState(double dt, double v_wheel, double front_le
           ramp_entry_level_ = FloorLevel::LEVEL1;
           level_ = FloorLevel::RAMP;
           ramp_travel_dist_ = 0.0;
+          ramp_net_z_ = 0.0;
           ramp_enter_time_ = 0.0;
           ramp_exit_time_ = 0.0;
         }
@@ -295,7 +303,10 @@ bool SlamEngine::IsUpdatingMap() const {
 double SlamEngine::EstimatedElevationZ() const {
   switch (level_) {
     case FloorLevel::GROUND: return 0.0;
-    case FloorLevel::RAMP: return std::clamp(ramp_travel_dist_ / 3.551 * 0.600, 0.0, 0.600);
+    case FloorLevel::RAMP: {
+      const double base_z = (ramp_entry_level_ == FloorLevel::LEVEL1) ? 0.600 : 0.0;
+      return std::clamp(base_z + ramp_net_z_, 0.0, 0.600);
+    }
     case FloorLevel::LEVEL1: return 0.600;
     case FloorLevel::STEP_CLIMB: return 0.750;
     case FloorLevel::LEVEL2: return 0.900;
@@ -417,7 +428,7 @@ bool SlamEngine::ProcessScan(const std::vector<float>& ranges, float angle_min, 
     if (std::abs(ang) > 2.45) continue;
     const double lx = lidar_offset_x + r * std::cos(ang);
     const double ly = r * std::sin(ang);
-    if (carrying_load && lx > 0.02 && lx < 0.65 && std::abs(ly) < 0.28) continue;
+    if (carrying_load && lx > 0.02 && lx < 0.75 && std::abs(ly) < 0.28) continue;
 
     bool hit = std::isfinite(r) && r >= std::max(0.10f, range_min) && r <= std::min(10.0f, range_max);
     double r_use = hit ? static_cast<double>(r) : 8.0;

@@ -127,3 +127,20 @@ TEST(SlamTest, WheelAxleOffsetPivotKinematics) {
   EXPECT_NEAR(est.x, exp_x, 1e-6);
   EXPECT_NEAR(est.y, exp_y, 1e-6);
 }
+
+TEST(SlamTest, RampClimbAndReverseReturnsToGround) {
+  SlamEngine slam;
+  slam.Initialize({-3.5, 2.7, -0.5 * M_PI}, FloorLevel::GROUND);
+
+  // Climb ramp to crest without settling on L1
+  for (int i = 0; i < 6; ++i) slam.UpdateOdometryAndImu(0.1, 0.6, 0.0, 0.0, 0.0, -0.17);
+  ASSERT_EQ(slam.CurrentLevel(), FloorLevel::RAMP);
+  for (int i = 0; i < 11; ++i) slam.UpdateOdometryAndImu(0.5, 0.6, 0.0, 0.0, 0.0, -0.17);
+  EXPECT_GT(slam.EstimatedElevationZ(), 0.45);
+
+  // Reverse back down the ramp onto flat ground
+  for (int i = 0; i < 12; ++i) slam.UpdateOdometryAndImu(0.5, -0.6, 0.0, 0.0, 0.0, -0.17);
+  for (int i = 0; i < 10; ++i) slam.UpdateOdometryAndImu(0.05, -0.2, 0.0, 0.0, 0.0, 0.0);
+  EXPECT_EQ(slam.CurrentLevel(), FloorLevel::GROUND);
+  EXPECT_TRUE(slam.IsUpdatingMap());
+}

@@ -1,6 +1,7 @@
 #include "robocon_mission/mission_fsm.hpp"
 
 #include <cmath>
+#include <limits>
 
 namespace robocon {
 
@@ -10,6 +11,12 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
       field_(FieldSpec::V1_1()),
       vision_(Team::RED) {
   declare_parameter<std::string>("team", "red");
+  declare_parameter<std::string>("robot_ns", "");
+  declare_parameter<std::string>("frame_prefix", "");
+  declare_parameter<std::string>("clock_topic", "/clock");
+  declare_parameter<double>("init_x", std::numeric_limits<double>::quiet_NaN());
+  declare_parameter<double>("init_y", std::numeric_limits<double>::quiet_NaN());
+  declare_parameter<double>("init_yaw", std::numeric_limits<double>::quiet_NaN());
   declare_parameter<double>("match_duration", 180.0);
   declare_parameter<bool>("auto_start", true);
   declare_parameter<int>("target_towers", 2);
@@ -24,20 +31,31 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
   started_ = auto_start_;
 
   const std::string role_str = (role_ == RobotRole::TR) ? "tr" : "br";
-  ns_ = "/" + tstr + "/" + role_str;
-  robot_frame_prefix_ = tstr + "_" + role_str;
+  const std::string param_ns = get_parameter("robot_ns").as_string();
+  const std::string param_prefix = get_parameter("frame_prefix").as_string();
+  const std::string clock_topic = get_parameter("clock_topic").as_string();
+  ns_ = param_ns.empty() ? ("/" + tstr + "/" + role_str) : param_ns;
+  if (ns_.front() != '/') ns_ = "/" + ns_;
+  robot_frame_prefix_ = param_prefix.empty() ? (tstr + "_" + role_str) : param_prefix;
   vision_ = VisionPipeline(team_);
 
   const auto start_rect = field_.StartZone(team_, (role_ == RobotRole::TR) ? 0 : 1);
-  Pose2D init_pose{start_rect.cx(), start_rect.cy(), 0.5 * M_PI};
-  slam_.SetWheelAxleOffset((role_ == RobotRole::BR) ? 0.20 : 0.12);
+  const double px0 = get_parameter("init_x").as_double();
+  const double py0 = get_parameter("init_y").as_double();
+  const double pyaw0 = get_parameter("init_yaw").as_double();
+  Pose2D init_pose{std::isfinite(px0) ? px0 : start_rect.cx(),
+                   std::isfinite(py0) ? py0 : start_rect.cy(),
+                   std::isfinite(pyaw0) ? pyaw0 : (0.5 * M_PI)};
+  slam_.SetWheelAxleOffset(0.12);
   slam_.Initialize(init_pose, FloorLevel::GROUND);
 
   driver_ = std::make_unique<RosRobotDriver>(this, ns_, role_ == RobotRole::BR);
   tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
 
+  const auto latest_sensor_qos = rclcpp::SensorDataQoS().keep_last(1);
+
   sub_clock_ = create_subscription<rosgraph_msgs::msg::Clock>(
-      "/clock", 20, [this](const rosgraph_msgs::msg::Clock::SharedPtr m) {
+      clock_topic, rclcpp::QoS(1).best_effort(), [this](const rosgraph_msgs::msg::Clock::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
         state_.sim_time = static_cast<double>(m->clock.sec) + 1e-9 * static_cast<double>(m->clock.nanosec);
         state_.clock_received = true;
@@ -45,7 +63,7 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
       });
 
   sub_imu_ = create_subscription<sensor_msgs::msg::Imu>(
-      ns_ + "/imu", 20, [this](const sensor_msgs::msg::Imu::SharedPtr m) {
+      ns_ + "/imu", latest_sensor_qos, [this](const sensor_msgs::msg::Imu::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
         Eigen::Quaterniond q(m->orientation.w, m->orientation.x, m->orientation.y, m->orientation.z);
         if (q.norm() > 1e-3) q.normalize();
@@ -68,7 +86,7 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
       });
 
   sub_odom_ = create_subscription<nav_msgs::msg::Odometry>(
-      ns_ + "/odom", 20, [this](const nav_msgs::msg::Odometry::SharedPtr m) {
+      ns_ + "/odom", latest_sensor_qos, [this](const nav_msgs::msg::Odometry::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
         double t = static_cast<double>(m->header.stamp.sec) + 1e-9 * static_cast<double>(m->header.stamp.nanosec);
         if (t <= 0.0) t = state_.sim_time;
@@ -101,7 +119,7 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
       });
 
   sub_joints_ = create_subscription<sensor_msgs::msg::JointState>(
-      ns_ + "/joint_states", 20, [this](const sensor_msgs::msg::JointState::SharedPtr m) {
+      ns_ + "/joint_states", latest_sensor_qos, [this](const sensor_msgs::msg::JointState::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
         for (size_t i = 0; i < m->name.size() && i < m->position.size(); ++i) {
           state_.joints[m->name[i]] = m->position[i];
@@ -110,17 +128,18 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
       });
 
   sub_scan_ = create_subscription<sensor_msgs::msg::LaserScan>(
-      ns_ + "/scan", 10, [this](const sensor_msgs::msg::LaserScan::SharedPtr m) {
+      ns_ + "/scan", latest_sensor_qos, [this](const sensor_msgs::msg::LaserScan::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
-        bool carrying = (JointPos("left_jaw_joint") > 0.005 && JointPos("left_jaw_joint") < 0.14);
+        bool carrying = (JointPos("left_jaw_joint") > -0.025 && JointPos("left_jaw_joint") < 0.14);
         state_.lidar_pts_local.clear();
         for (size_t i = 0; i < m->ranges.size(); ++i) {
           float r = m->ranges[i];
           if (std::isfinite(r) && r >= m->range_min && r <= m->range_max) {
             double ang = m->angle_min + static_cast<double>(i) * m->angle_increment;
+            if (std::abs(ang) > 2.45) continue;  // Filter rear mast self-occlusion matching SlamEngine
             double lx = 0.22 + r * std::cos(ang);
             double ly = r * std::sin(ang);
-            if (carrying && lx > 0.05 && lx < 0.62 && std::abs(ly) < 0.26) continue;
+            if (carrying && lx > 0.05 && lx < 0.75 && std::abs(ly) < 0.28) continue;
             state_.lidar_pts_local.emplace_back(lx, ly);
           }
         }
@@ -129,7 +148,7 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
       });
 
   sub_rgb_ = create_subscription<sensor_msgs::msg::Image>(
-      ns_ + "/rgb/image", 5, [this](const sensor_msgs::msg::Image::SharedPtr m) {
+      ns_ + "/rgb/image", latest_sensor_qos, [this](const sensor_msgs::msg::Image::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
         state_.latest_bgr = DecodeRgbImage(*m);
         state_.cam_stamp = static_cast<double>(m->header.stamp.sec) + 1e-9 * static_cast<double>(m->header.stamp.nanosec);
@@ -138,7 +157,7 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
       });
 
   sub_depth_ = create_subscription<sensor_msgs::msg::Image>(
-      ns_ + "/depth/image", 5, [this](const sensor_msgs::msg::Image::SharedPtr m) {
+      ns_ + "/depth/image", latest_sensor_qos, [this](const sensor_msgs::msg::Image::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
         state_.latest_depth = DecodeDepthImage(*m);
         state_.has_depth = !state_.latest_depth.empty();
@@ -146,7 +165,7 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
       });
 
   sub_info_ = create_subscription<sensor_msgs::msg::CameraInfo>(
-      ns_ + "/camera_info", 5, [this](const sensor_msgs::msg::CameraInfo::SharedPtr m) {
+      ns_ + "/camera_info", latest_sensor_qos, [this](const sensor_msgs::msg::CameraInfo::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
         state_.intr = ParseCameraInfo(*m);
         state_.has_info = true;
@@ -258,7 +277,7 @@ bool RobotAgentBase::NavigateTo(const Pose2D& goal, FloorLevel lvl, bool carryin
                                 double dt, bool dock_final, double max_dock_v,
                                 double pos_tol, double yaw_tol) {
   Pose2D pose = slam_.EstimatePose();
-  const double d_axle = (role_ == RobotRole::BR) ? 0.20 : 0.12;
+  const double d_axle = 0.12;
   double dist = std::hypot(goal.x - pose.x, goal.y - pose.y);
   double dist_axle = std::hypot(
       (goal.x + d_axle * std::cos(goal.yaw)) - (pose.x + d_axle * std::cos(pose.yaw)),
@@ -302,8 +321,17 @@ bool RobotAgentBase::NavigateTo(const Pose2D& goal, FloorLevel lvl, bool carryin
     }
   }
 
+  std::vector<Eigen::Vector2d> nav_lidar;
+  if (carrying_load) {
+    nav_lidar.reserve(state_.lidar_pts_local.size());
+    for (const auto& pt : state_.lidar_pts_local) {
+      if (pt.x() > 0.02 && pt.x() < 0.72 && std::abs(pt.y()) < 0.28) continue;
+      nav_lidar.push_back(pt);
+    }
+  }
+  const auto& lidar_for_nav = carrying_load ? nav_lidar : state_.lidar_pts_local;
   auto cmd = navigator_.ComputeControl(pose, cached_waypoints_, wp_idx_, state_.v_wheel, dt,
-                                       carrying_load, lvl, state_.lidar_pts_local, goal.yaw, dock_final);
+                                       carrying_load, lvl, lidar_for_nav, goal.yaw, dock_final);
   last_cmd_.linear_v = cmd.linear_v;
   last_cmd_.angular_w = cmd.angular_w;
   if (cmd.reached) cached_waypoints_.clear();

@@ -57,6 +57,9 @@ class SlamEngine {
   // Set forward offset (meters) of DiffDrive wheel axle relative to base_link/model origin
   void SetWheelAxleOffset(double offset_x_m);
 
+  // Apply onboard landmark-based (x, y) relocalization on level transitions (zero ground truth)
+  void CorrectPoseXY(double x, double y) { pose_.x = x; pose_.y = y; }
+
   // Predict EKF with wheel linear/angular velocity + IMU gyro Z + accelerometer pitch/roll
   void UpdateOdometryAndImu(double dt, double v_wheel, double w_wheel,
                             double gyro_z, double roll_rad, double pitch_rad,
@@ -94,6 +97,7 @@ class SlamEngine {
   double roll_{0.0};
   double pitch_{0.0};
   double ramp_travel_dist_{0.0};
+  double ramp_net_z_{0.0};
   double ramp_enter_time_{0.0};
   double ramp_exit_time_{0.0};
   double last_v_wheel_{0.0};

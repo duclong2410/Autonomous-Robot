@@ -117,3 +117,127 @@ TEST(VisionTest, MandateObserverRequiresSimultaneous3ConsecutiveFrames) {
   EXPECT_FALSE(obs.Update({t_excl, t_shr}, 2.1));
   EXPECT_TRUE(obs.Update({t_excl, t_shr}, 2.2));
 }
+
+TEST(VisionTest, DetectsYellowSkyBlockInGroundAndTransferZones) {
+  VisionPipeline vp(Team::RED);
+  CameraIntrinsics intr;
+  cv::Mat bgr, depth;
+
+  // Instructor competition_ws yellow cube (0.95, 0.8, 0.05 -> BGR ~ 13, 204, 242) in South Ground Sky zone
+  Eigen::Isometry3d world_from_cam = Eigen::Isometry3d::Identity();
+  world_from_cam.translation() = Eigen::Vector3d(-1.4, -4.25, 0.30);
+  RenderSyntheticScene(bgr, depth, intr, Eigen::Vector3d(1.0, 0.0, -0.20),
+                       cv::Scalar(13, 204, 242), 53);
+  auto dets = vp.ProcessFrame(bgr, depth, intr, world_from_cam, 1.0);
+  ASSERT_FALSE(dets.empty());
+  EXPECT_EQ(dets[0].cls, VisualClass::SKY_BLOCK);
+
+  auto gnd = VisionPipeline::LocateGroundSky(
+      bgr, depth, intr, world_from_cam, Eigen::Vector2d(-0.40, -4.25), Team::RED);
+  ASSERT_TRUE(gnd.has_value());
+  EXPECT_NEAR(gnd->y(), -4.25, 0.02);
+}
+
+TEST(VisionTest, RejectsPaintedTransferFloorAndRampSurface) {
+  VisionPipeline vp(Team::RED);
+  CameraIntrinsics intr;
+  cv::Mat bgr(intr.height, intr.width, CV_8UC3, cv::Scalar(180, 190, 200));
+  cv::Mat depth(intr.height, intr.width, CV_32FC1, 4.0f);
+
+  // Camera at (-2.1, -1.25, 1.10) facing -X (yaw = pi) toward Red Transfer (-3.5, -1.25)
+  Eigen::Isometry3d T_wc = Eigen::Isometry3d::Identity();
+  T_wc.translation() = Eigen::Vector3d(-2.10, -1.25, 1.10);
+  T_wc.linear() = Eigen::AngleAxisd(M_PI, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+
+  // Paint red Transfer floor pixels lying on horizontal z=0.60 plane (pw.z = 0.60 everywhere)
+  int u_floor = static_cast<int>(std::round(intr.cx));
+  int v_floor = static_cast<int>(std::round(intr.cy - intr.fy * (-0.50 / 1.40)));
+  cv::Rect floor_roi(u_floor - 30, v_floor - 10, 60, 20);
+  floor_roi &= cv::Rect(0, 0, intr.width, intr.height);
+  cv::rectangle(bgr, floor_roi, cv::Scalar(35, 35, 210), -1);
+  for (int v = floor_roi.y; v < floor_roi.y + floor_roi.height; ++v) {
+    float plane_d = static_cast<float>(0.50 * intr.fy / std::max(1.0, static_cast<double>(v) - intr.cy));
+    for (int u = floor_roi.x; u < floor_roi.x + floor_roi.width; ++u) {
+      depth.at<float>(v, u) = plane_d;
+    }
+  }
+
+  auto floor_only = vp.ProcessFrame(bgr, depth, intr, T_wc, 1.0);
+  EXPECT_TRUE(floor_only.empty());
+
+  // Add a real 0.35m red Earth block sitting on Transfer (z = 0.775, pc.x = 1.40, pc.y = 0.10, pc.z = -0.325)
+  int u_blk = static_cast<int>(std::round(intr.cx - intr.fx * (0.10 / 1.40)));
+  int v_blk = static_cast<int>(std::round(intr.cy - intr.fy * (-0.325 / 1.40)));
+  cv::Rect blk_roi(u_blk - 34, v_blk - 34, 68, 68);
+  blk_roi &= cv::Rect(0, 0, intr.width, intr.height);
+  cv::rectangle(bgr, blk_roi, cv::Scalar(35, 35, 210), -1);
+  cv::rectangle(depth, blk_roi, cv::Scalar(1.40f), -1);
+
+  auto dets = vp.ProcessFrame(bgr, depth, intr, T_wc, 2.0);
+  ASSERT_EQ(dets.size(), 1u);
+  EXPECT_EQ(dets[0].cls, VisualClass::EARTH_RED);
+  EXPECT_GT(dets[0].pos_world.z(), 0.70);
+}
+
+TEST(VisionTest, HandlesSkyBlockAtBottomImageEdgeWithoutCrashing) {
+  VisionPipeline vp(Team::RED);
+  CameraIntrinsics intr;
+  cv::Mat bgr(intr.height, intr.width, CV_8UC3, cv::Scalar(180, 190, 200));
+  cv::Mat depth(intr.height, intr.width, CV_32FC1, 1.4f);
+
+  // Camera slightly above ground looking horizontally so contour hugs bottom rows
+  Eigen::Isometry3d T_wc = Eigen::Isometry3d::Identity();
+  T_wc.translation() = Eigen::Vector3d(0.0, 0.0, 0.25);
+
+  // 2-pixel-tall dual-color red+blue patch at the bottom border (rect.height == 2 < 4)
+  cv::Rect bottom_red(120, intr.height - 2, 24, 2);
+  cv::Rect bottom_blue(144, intr.height - 2, 24, 2);
+  cv::rectangle(bgr, bottom_red, cv::Scalar(35, 35, 210), -1);
+  cv::rectangle(bgr, bottom_blue, cv::Scalar(210, 45, 35), -1);
+
+  EXPECT_NO_THROW({
+    auto dets = vp.ProcessFrame(bgr, depth, intr, T_wc, 1.0);
+    (void)dets;
+  });
+}
+
+TEST(VisionTest, DetectsYellowSkyBlockOnYellowishTransferFloor) {
+  VisionPipeline vp(Team::RED);
+  CameraIntrinsics intr;
+  cv::Mat bgr(intr.height, intr.width, CV_8UC3, cv::Scalar(180, 190, 200));
+  cv::Mat depth(intr.height, intr.width, CV_32FC1, 4.0f);
+
+  // BR camera at (-2.15, -1.32, 0.95) facing west (yaw = pi) toward Transfer (-3.50, -1.30)
+  Eigen::Isometry3d T_wc = Eigen::Isometry3d::Identity();
+  T_wc.translation() = Eigen::Vector3d(-2.15, -1.32, 0.95);
+  T_wc.linear() = Eigen::AngleAxisd(M_PI, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+
+  // Paint yellowish/tan Transfer floor lying on horizontal z=0.60 plane (BGR=(50, 180, 200))
+  int u_floor = static_cast<int>(std::round(intr.cx));
+  int v_floor = static_cast<int>(std::round(intr.cy - intr.fy * (-0.35 / 1.35)));
+  cv::Rect floor_roi(u_floor - 50, v_floor - 20, 100, 40);
+  floor_roi &= cv::Rect(0, 0, intr.width, intr.height);
+  cv::rectangle(bgr, floor_roi, cv::Scalar(50, 180, 200), -1);
+  for (int v = floor_roi.y; v < floor_roi.y + floor_roi.height; ++v) {
+    float plane_d = static_cast<float>(0.35 * intr.fy / std::max(1.0, static_cast<double>(v) - intr.cy));
+    for (int u = floor_roi.x; u < floor_roi.x + floor_roi.width; ++u) {
+      depth.at<float>(v, u) = plane_d;
+    }
+  }
+
+  // Paint 0.20m yellow Sky cube centered at (-3.50, -1.30, 0.70) => pc=(1.35, -0.02, -0.25)
+  // Bottom of cube overlaps the floor ROI so morphology would merge them without Z-rejection
+  int u_sky = static_cast<int>(std::round(intr.cx - intr.fx * (-0.02 / 1.35)));
+  int v_sky = static_cast<int>(std::round(intr.cy - intr.fy * (-0.25 / 1.35)));
+  cv::Rect sky_roi(u_sky - 18, v_sky - 18, 36, 36);
+  sky_roi &= cv::Rect(0, 0, intr.width, intr.height);
+  cv::rectangle(bgr, sky_roi, cv::Scalar(20, 205, 220), -1);
+  cv::rectangle(depth, sky_roi, cv::Scalar(1.35f), -1);
+
+  auto dets = vp.ProcessFrame(bgr, depth, intr, T_wc, 1.0);
+  ASSERT_EQ(dets.size(), 1u);
+  EXPECT_EQ(dets[0].cls, VisualClass::SKY_BLOCK);
+  EXPECT_NEAR(dets[0].pos_world.x(), -3.50, 0.08);
+  EXPECT_NEAR(dets[0].pos_world.y(), -1.30, 0.08);
+  EXPECT_GT(dets[0].pos_world.z(), 0.635);
+}

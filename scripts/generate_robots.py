@@ -45,14 +45,14 @@ def build_tr_sdf(team: str) -> str:
         <geometry><box><size>0.54 0.42 0.14</size></box></geometry>
         <material><ambient>{body_rgb}</ambient><diffuse>{body_rgb}</diffuse></material>
       </visual>
-      <!-- Passive rear support caster (+2mm) and front caster (+15mm) so front wheels carry load on ramps while preventing braking nose-dive -->
+      <!-- Passive rear support caster (+2mm) and front caster (+35mm) so front wheels carry load and clear ramp feet while preventing braking nose-dive -->
       <collision name="caster_rear_col">
         <pose>-0.22 0 -0.083 0 0 0</pose>
         <geometry><sphere><radius>0.035</radius></sphere></geometry>
         <surface><friction><ode><mu>0.02</mu><mu2>0.02</mu2></ode></friction></surface>
       </collision>
       <collision name="caster_front_col">
-        <pose>0.22 0 -0.070 0 0 0</pose>
+        <pose>0.22 0 -0.050 0 0 0</pose>
         <geometry><sphere><radius>0.035</radius></sphere></geometry>
         <surface><friction><ode><mu>0.02</mu><mu2>0.02</mu2></ode></friction></surface>
       </collision>
@@ -90,12 +90,34 @@ def build_tr_sdf(team: str) -> str:
     </link>
 
     <link name="lidar_link">
-      <pose>0.22 0 0.22 0 0 0</pose>
+      <pose>0.22 0 0.25 0 0 0</pose>
       <inertial>{cyl_inertia(0.25, 0.04, 0.05)}</inertial>
       <visual name="lidar_vis">
         <geometry><cylinder><radius>0.04</radius><length>0.05</length></cylinder></geometry>
         <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
       </visual>
+      <sensor name="gpu_lidar" type="gpu_lidar">
+        <always_on>1</always_on>
+        <update_rate>15</update_rate>
+        <visualize>false</visualize>
+        <topic>{ns}/scan</topic>
+        <gz_frame_id>{model_name}/lidar_link</gz_frame_id>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>360</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.14159265</min_angle>
+              <max_angle>3.14159265</max_angle>
+            </horizontal>
+          </scan>
+          <range>
+            <min>0.12</min>
+            <max>12.0</max>
+            <resolution>0.01</resolution>
+          </range>
+        </lidar>
+      </sensor>
     </link>
     <joint name="lidar_fixed" type="fixed">
       <parent>base_link</parent><child>lidar_link</child>
@@ -158,6 +180,18 @@ def build_tr_sdf(team: str) -> str:
         <geometry><box><size>0.05 0.10 0.05</size></box></geometry>
         <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
       </visual>
+      <sensor name="rgbd_camera" type="rgbd_camera">
+        <always_on>1</always_on>
+        <update_rate>10</update_rate>
+        <visualize>false</visualize>
+        <topic>{ns}/rgbd</topic>
+        <gz_frame_id>{model_name}/camera_link</gz_frame_id>
+        <camera>
+          <horizontal_fov>1.22</horizontal_fov>
+          <image><width>320</width><height>240</height><format>R8G8B8</format></image>
+          <clip><near>0.10</near><far>8.0</far></clip>
+        </camera>
+      </sensor>
     </link>
     <joint name="cam_tilt_joint" type="revolute">
       <parent>lift_link</parent><child>camera_link</child>
@@ -178,13 +212,30 @@ def build_tr_sdf(team: str) -> str:
       <axis><xyz>1 0 0</xyz><limit><lower>0.0</lower><upper>0.45</upper><effort>150</effort><velocity>0.8</velocity></limit></axis>
     </joint>
 
+    <!-- Wrist yaw joint around Z (+-90 deg aligns Sky Red/Blue face with BR pitch wrist) -->
+    <link name="wrist_link">
+      <pose>0.30 0 0.13 0 0 0</pose>
+      <inertial>{cyl_inertia(0.15, 0.04, 0.06)}</inertial>
+      <visual name="vis">
+        <geometry><cylinder><radius>0.04</radius><length>0.06</length></cylinder></geometry>
+        <material><ambient>0.3 0.3 0.35 1</ambient><diffuse>0.3 0.3 0.35 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="wrist_roll_joint" type="revolute">
+      <parent>extend_link</parent><child>wrist_link</child>
+      <axis><xyz>0 0 1</xyz><limit><lower>-3.2</lower><upper>3.2</upper><effort>80</effort><velocity>3.0</velocity></limit></axis>
+    </joint>
+
     <!-- Parallel gripper jaws (narrow 14mm blade fits 40mm Storage column gaps cleanly) -->
     <link name="left_jaw">
       <pose>0.30 0.192 0.13 0 0 0</pose>
-      <inertial>{box_inertia(0.5, 0.16, 0.014, 0.14)}</inertial>
+      <inertial>{box_inertia(0.6, 0.16, 0.014, 0.14)}</inertial>
       <collision name="col">
         <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
-        <surface><friction><ode><mu>2.2</mu><mu2>2.2</mu2></ode></friction></surface>
+        <surface>
+          <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
+          <contact><ode><kp>40000</kp><kd>400</kd><min_depth>0.002</min_depth></ode></contact>
+        </surface>
       </collision>
       <visual name="vis">
         <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
@@ -195,16 +246,19 @@ def build_tr_sdf(team: str) -> str:
       </sensor>
     </link>
     <joint name="left_jaw_joint" type="prismatic">
-      <parent>extend_link</parent><child>left_jaw</child>
-      <axis><xyz>0 -1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>220</effort><velocity>0.5</velocity></limit></axis>
+      <parent>wrist_link</parent><child>left_jaw</child>
+      <axis><xyz>0 -1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
     </joint>
 
     <link name="right_jaw">
       <pose>0.30 -0.192 0.13 0 0 0</pose>
-      <inertial>{box_inertia(0.5, 0.16, 0.014, 0.14)}</inertial>
+      <inertial>{box_inertia(0.6, 0.16, 0.014, 0.14)}</inertial>
       <collision name="col">
         <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
-        <surface><friction><ode><mu>2.2</mu><mu2>2.2</mu2></ode></friction></surface>
+        <surface>
+          <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
+          <contact><ode><kp>40000</kp><kd>400</kd><min_depth>0.002</min_depth></ode></contact>
+        </surface>
       </collision>
       <visual name="vis">
         <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
@@ -215,8 +269,8 @@ def build_tr_sdf(team: str) -> str:
       </sensor>
     </link>
     <joint name="right_jaw_joint" type="prismatic">
-      <parent>extend_link</parent><child>right_jaw</child>
-      <axis><xyz>0 1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>220</effort><velocity>0.5</velocity></limit></axis>
+      <parent>wrist_link</parent><child>right_jaw</child>
+      <axis><xyz>0 1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
     </joint>
 
     <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
@@ -239,19 +293,22 @@ def build_tr_sdf(team: str) -> str:
     </plugin>
 
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>lift_joint</joint_name><topic>{ns}/lift/cmd_pos</topic><p_gain>1200</p_gain><i_gain>40</i_gain><d_gain>120</d_gain>
+      <joint_name>lift_joint</joint_name><topic>{ns}/lift/cmd_pos</topic><p_gain>900</p_gain><i_gain>120</i_gain><d_gain>95</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>extend_joint</joint_name><topic>{ns}/extend/cmd_pos</topic><p_gain>600</p_gain><i_gain>20</i_gain><d_gain>60</d_gain>
+      <joint_name>extend_joint</joint_name><topic>{ns}/extend/cmd_pos</topic><p_gain>220</p_gain><i_gain>10</i_gain><d_gain>32</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>cam_tilt_joint</joint_name><topic>{ns}/cam_tilt/cmd_pos</topic><p_gain>40</p_gain><i_gain>2</i_gain><d_gain>5</d_gain>
+      <joint_name>wrist_roll_joint</joint_name><topic>{ns}/wrist_roll/cmd_pos</topic><p_gain>55</p_gain><i_gain>5</i_gain><d_gain>7</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>left_jaw_joint</joint_name><topic>{ns}/left_jaw/cmd_pos</topic><p_gain>2500</p_gain><i_gain>25</i_gain><d_gain>80</d_gain>
+      <joint_name>cam_tilt_joint</joint_name><topic>{ns}/cam_tilt/cmd_pos</topic><p_gain>15</p_gain><i_gain>1</i_gain><d_gain>3</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>right_jaw_joint</joint_name><topic>{ns}/right_jaw/cmd_pos</topic><p_gain>2500</p_gain><i_gain>25</i_gain><d_gain>80</d_gain>
+      <joint_name>left_jaw_joint</joint_name><topic>{ns}/left_jaw/cmd_pos</topic><p_gain>1200</p_gain><i_gain>100</i_gain><d_gain>25</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>right_jaw_joint</joint_name><topic>{ns}/right_jaw/cmd_pos</topic><p_gain>1200</p_gain><i_gain>100</i_gain><d_gain>25</d_gain>
     </plugin>
   </model>
 </sdf>
@@ -277,24 +334,24 @@ def build_br_sdf(team: str) -> str:
         <geometry><box><size>0.56 0.42 0.14</size></box></geometry>
         <material><ambient>{body_rgb}</ambient><diffuse>{body_rgb}</diffuse></material>
       </visual>
-      <!-- Mid support roller wheels (low friction, +8mm ground clearance on flat floor) and front/rear casters (+2mm clearance) -->
+      <!-- Mid support roller wheels (low friction, +11mm ground clearance on flat floor) and front/rear casters (+4mm rear, +15mm front) -->
       <collision name="mid_left_col">
-        <pose>-0.02 0.19 -0.032 1.5707963 0 0</pose>
-        <geometry><cylinder><radius>0.08</radius><length>0.03</length></cylinder></geometry>
+        <pose>-0.06 0.18 -0.029 1.5707963 0 0</pose>
+        <geometry><cylinder><radius>0.08</radius><length>0.02</length></cylinder></geometry>
         <surface><friction><ode><mu>0.02</mu><mu2>0.02</mu2></ode></friction></surface>
       </collision>
       <collision name="mid_right_col">
-        <pose>-0.02 -0.19 -0.032 1.5707963 0 0</pose>
-        <geometry><cylinder><radius>0.08</radius><length>0.03</length></cylinder></geometry>
+        <pose>-0.06 -0.18 -0.029 1.5707963 0 0</pose>
+        <geometry><cylinder><radius>0.08</radius><length>0.02</length></cylinder></geometry>
         <surface><friction><ode><mu>0.02</mu><mu2>0.02</mu2></ode></friction></surface>
       </collision>
       <collision name="caster_front_col">
-        <pose>0.23 0 -0.070 0 0 0</pose>
+        <pose>0.23 0 -0.050 0 0 0</pose>
         <geometry><sphere><radius>0.035</radius></sphere></geometry>
         <surface><friction><ode><mu>0.02</mu><mu2>0.02</mu2></ode></friction></surface>
       </collision>
       <collision name="caster_rear_col">
-        <pose>-0.23 0 -0.083 0 0 0</pose>
+        <pose>-0.23 0 -0.081 0 0 0</pose>
         <geometry><sphere><radius>0.035</radius></sphere></geometry>
         <surface><friction><ode><mu>0.02</mu><mu2>0.02</mu2></ode></friction></surface>
       </collision>
@@ -327,12 +384,34 @@ def build_br_sdf(team: str) -> str:
     </link>
 
     <link name="lidar_link">
-      <pose>0.22 0 0.22 0 0 0</pose>
+      <pose>0.22 0 0.25 0 0 0</pose>
       <inertial>{cyl_inertia(0.25, 0.04, 0.05)}</inertial>
       <visual name="vis">
         <geometry><cylinder><radius>0.04</radius><length>0.05</length></cylinder></geometry>
         <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
       </visual>
+      <sensor name="gpu_lidar" type="gpu_lidar">
+        <always_on>1</always_on>
+        <update_rate>15</update_rate>
+        <visualize>false</visualize>
+        <topic>{ns}/scan</topic>
+        <gz_frame_id>{model_name}/lidar_link</gz_frame_id>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>360</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.14159265</min_angle>
+              <max_angle>3.14159265</max_angle>
+            </horizontal>
+          </scan>
+          <range>
+            <min>0.12</min>
+            <max>12.0</max>
+            <resolution>0.01</resolution>
+          </range>
+        </lidar>
+      </sensor>
     </link>
     <joint name="lidar_fixed" type="fixed">
       <parent>base_link</parent><child>lidar_link</child>
@@ -340,7 +419,7 @@ def build_br_sdf(team: str) -> str:
 
     <!-- Driven wheels -->
     <link name="left_wheel">
-      <pose>0.20 0.23 0.08 1.5707963 0 0</pose>
+      <pose>0.12 0.23 0.08 1.5707963 0 0</pose>
       <inertial>{cyl_inertia(1.0, 0.08, 0.04)}</inertial>
       <collision name="col">
         <geometry><cylinder><radius>0.08</radius><length>0.04</length></cylinder></geometry>
@@ -357,7 +436,7 @@ def build_br_sdf(team: str) -> str:
     </joint>
 
     <link name="right_wheel">
-      <pose>0.20 -0.23 0.08 1.5707963 0 0</pose>
+      <pose>0.12 -0.23 0.08 1.5707963 0 0</pose>
       <inertial>{cyl_inertia(1.0, 0.08, 0.04)}</inertial>
       <collision name="col">
         <geometry><cylinder><radius>0.08</radius><length>0.04</length></cylinder></geometry>
@@ -445,6 +524,18 @@ def build_br_sdf(team: str) -> str:
         <geometry><box><size>0.05 0.10 0.05</size></box></geometry>
         <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
       </visual>
+      <sensor name="rgbd_camera" type="rgbd_camera">
+        <always_on>1</always_on>
+        <update_rate>10</update_rate>
+        <visualize>false</visualize>
+        <topic>{ns}/rgbd</topic>
+        <gz_frame_id>{model_name}/camera_link</gz_frame_id>
+        <camera>
+          <horizontal_fov>1.22</horizontal_fov>
+          <image><width>320</width><height>240</height><format>R8G8B8</format></image>
+          <clip><near>0.10</near><far>8.0</far></clip>
+        </camera>
+      </sensor>
     </link>
     <joint name="cam_tilt_joint" type="revolute">
       <parent>lift_link</parent><child>camera_link</child>
@@ -482,13 +573,16 @@ def build_br_sdf(team: str) -> str:
 
     <link name="left_jaw">
       <pose>0.32 0.192 0.13 0 0 0</pose>
-      <inertial>{box_inertia(0.4, 0.16, 0.014, 0.14)}</inertial>
+      <inertial>{box_inertia(0.6, 0.20, 0.014, 0.14)}</inertial>
       <collision name="col">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
-        <surface><friction><ode><mu>2.2</mu><mu2>2.2</mu2></ode></friction></surface>
+        <geometry><box><size>0.20 0.014 0.14</size></box></geometry>
+        <surface>
+          <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
+          <contact><ode><kp>40000</kp><kd>400</kd><min_depth>0.002</min_depth></ode></contact>
+        </surface>
       </collision>
       <visual name="vis">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
+        <geometry><box><size>0.20 0.014 0.14</size></box></geometry>
         <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
       </visual>
       <sensor name="left_jaw_contact" type="contact">
@@ -497,18 +591,21 @@ def build_br_sdf(team: str) -> str:
     </link>
     <joint name="left_jaw_joint" type="prismatic">
       <parent>wrist_link</parent><child>left_jaw</child>
-      <axis><xyz>0 -1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>220</effort><velocity>0.5</velocity></limit></axis>
+      <axis><xyz>0 -1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
     </joint>
 
     <link name="right_jaw">
       <pose>0.32 -0.192 0.13 0 0 0</pose>
-      <inertial>{box_inertia(0.4, 0.16, 0.014, 0.14)}</inertial>
+      <inertial>{box_inertia(0.6, 0.20, 0.014, 0.14)}</inertial>
       <collision name="col">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
-        <surface><friction><ode><mu>2.2</mu><mu2>2.2</mu2></ode></friction></surface>
+        <geometry><box><size>0.20 0.014 0.14</size></box></geometry>
+        <surface>
+          <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
+          <contact><ode><kp>40000</kp><kd>400</kd><min_depth>0.002</min_depth></ode></contact>
+        </surface>
       </collision>
       <visual name="vis">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
+        <geometry><box><size>0.20 0.014 0.14</size></box></geometry>
         <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
       </visual>
       <sensor name="right_jaw_contact" type="contact">
@@ -517,7 +614,7 @@ def build_br_sdf(team: str) -> str:
     </link>
     <joint name="right_jaw_joint" type="prismatic">
       <parent>wrist_link</parent><child>right_jaw</child>
-      <axis><xyz>0 1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>220</effort><velocity>0.5</velocity></limit></axis>
+      <axis><xyz>0 1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
     </joint>
 
     <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
@@ -540,28 +637,28 @@ def build_br_sdf(team: str) -> str:
     </plugin>
 
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>lift_joint</joint_name><topic>{ns}/lift/cmd_pos</topic><p_gain>1400</p_gain><i_gain>40</i_gain><d_gain>140</d_gain>
+      <joint_name>lift_joint</joint_name><topic>{ns}/lift/cmd_pos</topic><p_gain>900</p_gain><i_gain>120</i_gain><d_gain>95</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>extend_joint</joint_name><topic>{ns}/extend/cmd_pos</topic><p_gain>600</p_gain><i_gain>20</i_gain><d_gain>60</d_gain>
+      <joint_name>extend_joint</joint_name><topic>{ns}/extend/cmd_pos</topic><p_gain>220</p_gain><i_gain>10</i_gain><d_gain>32</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>wrist_roll_joint</joint_name><topic>{ns}/wrist_roll/cmd_pos</topic><p_gain>120</p_gain><i_gain>5</i_gain><d_gain>12</d_gain>
+      <joint_name>wrist_roll_joint</joint_name><topic>{ns}/wrist_roll/cmd_pos</topic><p_gain>55</p_gain><i_gain>5</i_gain><d_gain>7</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>cam_tilt_joint</joint_name><topic>{ns}/cam_tilt/cmd_pos</topic><p_gain>40</p_gain><i_gain>2</i_gain><d_gain>5</d_gain>
+      <joint_name>cam_tilt_joint</joint_name><topic>{ns}/cam_tilt/cmd_pos</topic><p_gain>15</p_gain><i_gain>1</i_gain><d_gain>3</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>left_jaw_joint</joint_name><topic>{ns}/left_jaw/cmd_pos</topic><p_gain>2500</p_gain><i_gain>25</i_gain><d_gain>80</d_gain>
+      <joint_name>left_jaw_joint</joint_name><topic>{ns}/left_jaw/cmd_pos</topic><p_gain>1200</p_gain><i_gain>100</i_gain><d_gain>25</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>right_jaw_joint</joint_name><topic>{ns}/right_jaw/cmd_pos</topic><p_gain>2500</p_gain><i_gain>25</i_gain><d_gain>80</d_gain>
+      <joint_name>right_jaw_joint</joint_name><topic>{ns}/right_jaw/cmd_pos</topic><p_gain>1200</p_gain><i_gain>100</i_gain><d_gain>25</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>front_leg_joint</joint_name><topic>{ns}/front_leg/cmd_pos</topic><p_gain>12000</p_gain><i_gain>500</i_gain><d_gain>600</d_gain>
+      <joint_name>front_leg_joint</joint_name><topic>{ns}/front_leg/cmd_pos</topic><p_gain>1800</p_gain><i_gain>80</i_gain><d_gain>160</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>rear_leg_joint</joint_name><topic>{ns}/rear_leg/cmd_pos</topic><p_gain>12000</p_gain><i_gain>500</i_gain><d_gain>600</d_gain>
+      <joint_name>rear_leg_joint</joint_name><topic>{ns}/rear_leg/cmd_pos</topic><p_gain>1800</p_gain><i_gain>80</i_gain><d_gain>160</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
       <joint_name>rear_climb_wheel_joint</joint_name><topic>{ns}/climb_wheel/cmd_vel</topic>

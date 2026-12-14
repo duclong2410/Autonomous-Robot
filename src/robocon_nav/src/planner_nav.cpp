@@ -103,7 +103,7 @@ void LayeredCostmap::Build(const FieldSpec& field, Team team, RobotRole role, Fl
     double rx0 = (team == Team::RED) ? -4.0 : 3.0;
     double rx1 = (team == Team::RED) ? -3.0 : 4.0;
     // Elevated Ramp/Transfer/Stairs side envelope blocked with 0.48m outer clearance so TR/BR never clip the ramp curb on return
-    MarkBox(rx0 - 0.48, rx1 + 0.44, -2.70 - 0.50, 2.70 + 0.15, 255);
+    MarkBox(rx0 - 0.48, rx1 + 0.44, -3.85, 2.70 + 0.15, 255);
     if (role == RobotRole::TR || allow_ground_ramp) {
       // North ramp apron (y in [2.65, 3.80]) is clear to align at (ramp_x, 3.25)
       MarkBox(rx0 + 0.10, rx1 - 0.10, 2.65, 3.70, 0);
@@ -493,6 +493,7 @@ NavCommand LocalNavigator::ComputeControl(const Pose2D& pose, const std::vector<
       py += v_c * std::sin(pyaw) * h_dt;
       pyaw += w_c * h_dt;
       for (const auto& obs : lidar_pts_local) {
+        if (carrying_load && obs.x() > 0.265 && obs.x() < 0.72 && std::abs(obs.y()) < 0.24) continue;
         if (obs.x() < -0.10) continue;
         double dx = obs.x() - px;
         double dy = obs.y() - py;

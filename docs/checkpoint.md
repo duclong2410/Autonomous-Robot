@@ -1,39 +1,52 @@
-# Bản lưu tiến độ Robocon 2027
+# Autonomous-Robot — Robocon 2027 Official Field Migration Checkpoint
 
-Bản sao lưu gồm mã nguồn, cấu hình, mô hình SDF, tham vấn kiến trúc/vật lý của Astra, phản hồi review của Sol và bằng chứng chuyển đổi sang môi trường **Ubuntu 26.04 LTS + ROS 2 Lyrical Luth + Gazebo Jetty 10.7.0** (NVIDIA RTX 4060, driver `620.73.04`).
+- **Cập nhật lúc**: 2026-12-14 22:07 (+07:00)
+- **Workspace**: `/home/long/orca/workspaces/Autonomous-Robot/robot-development`
+- **Branch**: `robot-development`
+- **Remote GitHub**: `https://github.com/duclong2410/Autonomous-Robot.git`
+- **Orca Run / Astra High Dispatch**: `run_a8a32cc88ae3` / `ctx_6959d715f7d9` (`task_936f437888a3`, `codex/gpt-6.3-astra`, `high`)
+- **Môi trường**: Ubuntu 26.04 LTS, ROS 2 Lyrical Luth (`RMW_IMPLEMENTATION=rmw_fastrtps_cpp`), Gazebo Jetty, NVIDIA RTX 4060
 
-## Kết quả đã kiểm trên Lyrical + Jetty (Sau bản vá Re-review Vòng 2)
+---
 
-- **Chuyển đổi build, dependency & tài liệu**:
-  - `src/robocon_judge/CMakeLists.txt`: dùng `gz-transport::gz-transport` / `gz-msgs::gz-msgs` (Jetty) qua vendor packages; bổ sung `<depend>gz_transport_vendor</depend>` và `<depend>gz_msgs_vendor</depend>` vào `src/robocon_judge/package.xml`.
-  - Thay `ament_target_dependencies` bằng `target_link_libraries` trong 5 package (`robocon_control`, `robocon_slam`, `robocon_vision`, `robocon_nav`, `robocon_mission`).
-  - Cập nhật `README.md`, `scripts/preflight.py`, `scripts/run_match.py` sang `/opt/ros/lyrical`, Gazebo Jetty `10.7.0`, `libgz-physics-dartsim-plugin.so.9`, `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`, và bắt buộc build `-DCMAKE_BUILD_TYPE=Release`.
-- **Khắc phục triệt để độ ổn định TR & BR (bao gồm tham vấn vật lý Astra Vòng 2)**:
-  - `scripts/generate_robots.py` & SDF đã tái sinh (`tr_robot_{red,blue}`, `br_robot_{red,blue}`): nâng `caster_belly_col` / `caster_belly_vis` lên `-0.015 0 -0.068` (`+17 mm` khoảng sáng gầm) tránh kẹt đỉnh dốc Transfer.
-  - `src/robocon_vision/src/vision_pipeline.cpp`: tách cụm `face_y` theo khoảng hở `> 0.08 m` trong `LocateGroundSky` giúp khóa chính xác khối Sky khi SLAM trôi ±28 cm.
-  - `src/robocon_mission/src/tr_node.cpp`:
-    - `PICK_CLOSE`: siết ngàm phía cột kế cận về `0.000` và hạ `lift_joint <= 0.06` trước khi vươn `extend_x = 0.40` khi gắp Earth tầng dưới (tránh quệt `earth_red_14` cột 3).
-    - `PICK_LIFT_CHECK`: nâng Earth tầng dưới lên `0.24 m` và chờ khớp nâng trước khi thu tay `extend_x = 0.02` (tránh chạm sàn KFS).
-    - `CLIMB_RAMP_TO_TRANSFER` & `PLACE_RELEASE`: mang ở `lift_z = 0.34/0.24`, vươn `extend_x = 0.20` cho thoát khung trước khi hạ thẳng xuống sàn Transfer và mở ngàm (`elapsed >= 1.55`), rồi nâng trước khi thu tay.
-  - `src/robocon_mission/src/br_node.cpp`:
-    - `OBSERVE_TRANSFER`: mở dải lọc `max_resting_z` (`+0.15 m` -> `0.925 m` Earth / `0.850 m` Sky), nới giới hạn kẹp Y Transfer `[-1.50, -0.98]`.
-    - `PICK_TRANSFER_BLOCK`: timeout `14.0s`, đóng ngàm Sky mượt (`+0.25 * dt` tới `0.112`), nâng `lift_z` mượt (`0.35 m/s`) tới `0.29/0.51/0.52` trước khi thu `extend_x` mượt (`0.14` Earth / `0.04` Sky) có kiểm tra encoder, rồi lùi thẳng khỏi cửa Transfer tới `|x| <= 2.24`.
-    - `GOTO_SPOT_BUILD`: tiếp cận 2 pha qua điểm đệm `pre_dock` (`0.85 m` chéo góc) tránh quệt `Earth1`, giới hạn vận tốc di chuyển/quay khi mang khối, debounce `grip_lost_ticks_ >= 10`.
-    - `PLACE_BLOCK`: đồng bộ `extend_x = 0.27` cho cả `Earth1` và `Earth2` (tránh gờ chắn 5 cm L1 và đồng trục giữa tháp), `0.30` cho `Sky` (giữ `lift_z = 0.51` < trần `1.300 m` của Judge), kiểm tra chốt `sky_post_roll_checked_` tại `1.20s`, lùi thẳng trước khi thu `extend_x = 0.0`.
-- **Unit test (sau chỉnh sửa cuối)**:
-  - Build Release và `colcon test`: **34 tests, 0 errors, 0 failures, 0 skipped**.
-  - `pytest tests/`: **4 passed**.
-- **Kiểm thử lặp 3/3 trận liên tiếp (`red`, `solo`, `180s`, `seed 41`, 1 tháp, tắt Mustika, `--headless --rtf 2.0`)**:
-  - `artifacts/lyrical_v15_r1/`: **45 điểm** (`sim_time=180.000s`, `transfer_deliveries=3`, `l1_blocks_placed=2`, `sky_blocks_on_top=0`, `failure_count=0`, `forced_retry_count=0`, `voluntary_retry_count=0`, `needs_review=false`).
-  - `artifacts/lyrical_v15_r2/`: **45 điểm** (`sim_time=180.018s`, `transfer_deliveries=3`, `l1_blocks_placed=2`, `sky_blocks_on_top=0`, `failure_count=0`, `forced_retry_count=0`, `voluntary_retry_count=0`, `needs_review=false`).
-  - `artifacts/lyrical_v15_r3/`: **85 điểm** (`sim_time=180.010s`, `transfer_deliveries=3`, `l1_blocks_placed=3`, `sky_blocks_on_top=1`, `failure_count=0`, `forced_retry_count=0`, `voluntary_retry_count=0`, `needs_review=false`).
+## 1. Tiến độ đã hoàn thành & kiểm chứng
 
-## Kết luận đánh giá độc lập & Việc tiếp theo
+### Migration sân thi đấu chính thức của giảng viên (M1 Baseline)
+- Đồng bộ nguyên bản tài nguyên sân từ `robocon2027_competition_ws` (`39a576da`): [robocon2027_arena.sdf](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/sim/worlds/robocon2027_arena.sdf), [model.sdf](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/sim/models/robocon2027_field/model.sdf), `Robocon2027.glb`, `Robocon2027.stl` (không sửa mesh/collision/vật lý `max_step_size=0.01`, `real_time_factor=1`, `real_time_update_rate=100`).
+- [generate_official_world.py](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/scripts/generate_official_world.py): đồng bộ quán tính `0.01225`, màu RGBA chuẩn và giữ nguyên tốc độ vật lý `1 / 100` khi `--rtf 1.0`.
+- Không dùng Ground Truth `/pose/info` hoặc `robocon_sim_sensors` trong các package điều khiển (đã được Astra High audit xác nhận sạch).
 
-- **Sol (`gpt-6.2-sol`) Re-review Vòng 2: `PASS`** (`/tmp/orca-lyrical-r2-review.FKBCoZ/review.md`):
-  - Kiểm thử độc lập 3 trận Red Solo 180s (`red_1`, `red_2`, `red_3`): **45 / 85 / 85 điểm**, `0` lỗi, `0` forced retry, `needs_review=false`.
-  - Trận 85 điểm (`lyrical_v15_r3` và `red_2` của Sol) đạt `verify_match.py` **`PASS: red scored 85 points`**.
-  - Kiểm tra cách ly ROS 2 trực tiếp (Luật 11.11): Domain `11` (`/tr_node` + `/ros_gz_bridge`) và Domain `22` (`/br_node` + `/ros_gz_bridge`) sạch hoàn toàn (Domain Blue `31`/`42` đã kiểm ở Vòng 1).
-- **Mốc tiếp theo** (sau khi quota Codex/Astra reset):
-  1. **M4.5**: Ổn định tỷ lệ giữ Sky đạt **85/85 đều đặn** (xử lý chọn nhầm `sky_01` vs `sky_06`, giữ chặt Sky, loại trôi nhẹ 130 mm trên TR) và xác minh **Blue Solo parity** (Domain `31`/`42`).
-  2. **M5 & Đối kháng**: 2 tháp + Sanctuary Mandate + trao nhận Mustika + leo L2 + đặt Mustika trên trụ trung tâm (`>= 420 điểm`) và kiểm thử đối kháng Red vs Blue.
+### Áp dụng các sửa lỗi P0 + P1 từ Astra High & nâng cấp TR/BR
+- **QoS cảm biến mới nhất**: chuyển `sub_imu_`, `sub_odom_`, `sub_joints_`, `sub_scan_`, `sub_rgb_`, `sub_depth_`, `sub_info_` sang `rclcpp::SensorDataQoS().keep_last(1)` và `sub_clock_` sang `QoS(1).best_effort()` trong [mission_base.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_mission/src/mission_base.cpp).
+- **Vision lọc nền Transfer**: bổ sung `FieldDeckZMin` + `RejectDeckAndCurbPixels` trên `mask_yellow` trước khi morphology để sàn Transfer màu vàng/be không dính liền với khối Sky vàng, kèm unit test hồi quy `DetectsYellowSkyBlockOnYellowishTransferFloor` ([vision_pipeline.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_vision/src/vision_pipeline.cpp), [test_robocon_vision.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_vision/test/test_robocon_vision.cpp)).
+- **TR hoàn thành 100% ổn định 3/3 khối**:
+  - Sửa giới hạn nhiệm vụ `target_towers_ * 3`, nới hành lang Ground tránh góc cầu thang trong [planner_nav.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_nav/src/planner_nav.cpp), căn giữa điểm thả khối trên Transfer trong [tr_node.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_mission/src/tr_node.cpp).
+  - Thêm khớp cổ tay xoay Z (`wrist_roll_joint`, `<xyz>0 0 1</xyz>`) cho TR trong [generate_robots.py](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/scripts/generate_robots.py), đấu nối [bridges_red.yaml](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/config/bridges_red.yaml), [bridges_blue.yaml](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/config/bridges_blue.yaml) và [robot_controller.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_control/src/robot_controller.cpp) để xoay khối Sky `±90°` trên Transfer, giúp cổ tay pitch (`<xyz>0 1 0</xyz>`) của BR lật đúng mặt Đỏ/Xanh lên trời.
+- **Kết quả build & kiểm thử đơn vị mới nhất (Release)**:
+  - `colcon test`: **40/40 tests PASS** (`0 errors, 0 failures`).
+  - `pytest tests/`: **4/4 tests PASS**.
+
+---
+
+## 2. Trạng thái mô phỏng M2 hiện tại & Chẩn đoán của GPT-6.3 Astra High
+
+- Trận `m2_red_official_25` đã xếp vật lý đủ 3 tầng (`earth_red_15`, `earth_red_05`, `sky_04`) với `0` failure, `0` forced retry, `needs_review=false` (`45` điểm trước khi thêm cổ tay xoay Z cho Sky).
+- Các trận `m2_red_official_31..34` cho thấy TR giao đủ `3/3` khối sạch vào tâm Transfer (`0` lỗi `Rule 6.1`), nhưng BR vẫn dao động khi gắp/nâng/nhả khối **Earth2 (`cur_layer_ == 1`)** (`25–45` điểm).
+- **GPT-6.3 Astra High** đã hoàn tất chẩn đoán độc lập trong [astra_earth2_sky_advice.md](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/docs/plans/astra_earth2_sky_advice.md) (và báo cáo review trước đó [astra_m2_review_report.md](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/docs/plans/astra_m2_review_report.md)):
+  1. **Dao động cổ tay BR ở `dt = 10 ms`**: hệ số `d_gain = 7` đòi hỏi mô-men quán tính tối thiểu `J > 0.0364 kg·m²` trong khi cụm cổ tay+ngàm+Earth chỉ đạt `~0.0253` → giảm `d_gain` của `wrist_roll_joint` BR từ `7` xuống `1.0` (thử nghiệm A/B riêng và ghi nhận physics backend thực tế DART vs ODE).
+  2. **Kẹp Earth ở Transfer lệch tâm xuống dưới `75 mm`**: do sag cần nâng (`~66 mm` ở `P=900`), cần điều khiển theo vị trí khớp **thực tế** mục tiêu `0.045 ± 0.005 m` (lệnh khởi điểm `~0.104`), căn ngang `< 10 mm`, rút về `extend = 0.19` (ở `0.14` mép sau khối chạm bao mũi `0.30 m` của BR).
+  3. **Khử xung đóng ngàm & lực kẹp quá lớn**: bỏ đóng bước nhảy `-0.042 → 0.095` (gây xung đạo hàm tới `343 N` trước khi cắt ở `300 N`), thay bằng ramp mượt tới `0.045 m` ở tốc độ `0.15 m/s` (`~42 N`), xác minh kẹp ổn định `0.340–0.360 m` trong `0.10 s`.
+  4. **Đặt Earth2 bằng chuyển tiếp đo kiểm thay cho timer cứng**: nâng Earth2 mượt `<= 0.25 m/s` lên `0.56` (`actual >= 0.48`), căn tâm theo Earth1 (`extend = 0.32` ở khoảng `0.64 m`), hạ xuống cao độ thực `0.050 / 0.400`, mở ngàm mượt `0.12 m/s` tới `-0.042`, yêu cầu cả 2 encoder `<= -0.030` ổn định `0.15 s` (bỏ timeout `3.15 s` ép nâng), rồi nâng rút vượt `+30 mm` mới lùi.
+  5. **Xác nhận toán học xoay Sky Red & Blue ĐÚNG**: TR Z-yaw (`-90°` Red / `+90°` Blue) + BR Y-pitch (`-90°`) cho `+X_sky.z = +1` (Red) và `-1` (Blue). Tuy nhiên trên **tháp 2**, cần giữ BR pitch **`-90°`** (bỏ đảo dấu `+90°` đang làm ngược đội) và tốc độ cổ tay `1.5 rad/s` + chờ encoder `0.05 rad` trong `0.15 s`.
+  6. **Tích hợp giới hạn chiều cao `<= 1.20 m` (ABU V1.1 §§11.5–8) ngay**: gắn cố định camera BR lên `base_link` (`z ~ 0.47 m`), cập nhật extrinsic trong `mission_base.cpp:205-223`, giới hạn hành trình nâng BR `<= 0.87 m` và TR `<= 0.70 m` trước khi chạy 6 trận nghiệm thu M2.
+
+---
+
+## 3. Kế hoạch tiếp theo khi mở lại phiên làm việc
+
+1. **Triển khai 6 hạng mục sửa lỗi của Astra High** trên [generate_robots.py](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/scripts/generate_robots.py), [mission_base.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_mission/src/mission_base.cpp), [robot_controller.hpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_control/include/robocon_control/robot_controller.hpp), [br_node.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_mission/src/br_node.cpp) và [tr_node.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_mission/src/tr_node.cpp).
+2. **Build Release & chạy lại toàn bộ unit test** (`40/40` CTest + `4/4` pytest).
+3. **Nghiệm thu M1 + M2**:
+   - Chạy **3 trận Red liên tiếp + 3 trận Blue liên tiếp** 180s trên cùng bản build đóng băng ở `--rtf 1.0` (`>= 85` điểm/trận, `3` transfer, đúng mặt Sky, `0` failure/retry/review).
+   - Chạy kiểm thử GUI 60s xác minh tốc độ sensor/TF/camera thực cho M1.
+4. **Gửi bằng chứng M1+M2 cho GPT-6.3 Astra High** nghiệm thu `PASS`, rồi triển khai tiếp **M3** (tháp 2 `L1_SHR_S`, leo cầu thang L2 trên `Robocon2027.stl`, Mustika) và **M5** (đối kháng 4 robot & kiến trúc Simulation Server — Controller Client từ xa theo hướng dẫn của giảng viên).

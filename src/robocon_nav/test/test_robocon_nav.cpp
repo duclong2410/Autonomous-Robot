@@ -117,3 +117,18 @@ TEST(NavTest, DynamicObstacleBrakingStopsSafely) {
   EXPECT_TRUE(cmd.blocked);
   EXPECT_DOUBLE_EQ(cmd.linear_v, 0.0);
 }
+
+TEST(NavTest, IgnoresCarriedLoadInFrontWhenCarrying) {
+  LocalNavigator nav;
+  std::vector<Waypoint> path{{0.0, 0.0, 0.0, FloorLevel::LEVEL1, ""}, {2.0, 0.0, 0.0, FloorLevel::LEVEL1, ""}};
+  size_t wp_empty = 0, wp_carry = 0;
+  std::vector<Eigen::Vector2d> obs{{0.40, 0.0}};
+
+  auto cmd_empty = nav.ComputeControl({0.0, 0.0, 0.0}, path, wp_empty, 0.4, 0.05, false, FloorLevel::LEVEL1, obs);
+  EXPECT_TRUE(cmd_empty.blocked);
+
+  nav.Reset();
+  auto cmd_carry = nav.ComputeControl({0.0, 0.0, 0.0}, path, wp_carry, 0.4, 0.05, true, FloorLevel::LEVEL1, obs);
+  EXPECT_FALSE(cmd_carry.blocked);
+  EXPECT_GT(cmd_carry.linear_v, 0.0);
+}

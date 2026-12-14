@@ -100,8 +100,8 @@ class GripperClassifier {
   static double TargetJawStroke(GripTarget tgt) {
     switch (tgt) {
       case GripTarget::OPEN: return -0.035;   // ~0.44 m wide open gap
-      case GripTarget::EARTH: return 0.055;   // strong normal force against stiff 0.35 m Earth (empty ~0.055)
-      case GripTarget::SKY: return 0.122;     // strong clamp on 0.20 m Sky (empty ~0.122)
+      case GripTarget::EARTH: return 0.095;   // strong normal force against stiff 0.35 m Earth (empty ~0.095)
+      case GripTarget::SKY: return 0.145;     // strong clamp on 0.20 m Sky (empty ~0.145)
       case GripTarget::MUSTIKA: return 0.118; // clamps Ø0.21 m Mustika securely (empty ~0.118)
     }
     return -0.02;
@@ -112,8 +112,8 @@ class GripperClassifier {
     const double avg = 0.5 * (left_pos + right_pos);
     // If empty, jaws close all the way near TargetJawStroke (Earth 0.055, Sky 0.122)
     if (avg > 0.150) return false;
-    if (expected == GripTarget::EARTH) return avg >= -0.012 && avg <= 0.038;
-    if (expected == GripTarget::SKY) return avg >= 0.065 && avg <= 0.108;
+    if (expected == GripTarget::EARTH) return avg >= -0.028 && avg <= 0.038;
+    if (expected == GripTarget::SKY) return avg >= 0.050 && avg <= 0.108;
     if (expected == GripTarget::MUSTIKA) return avg >= 0.065 && avg <= 0.103;
     return false;
   }

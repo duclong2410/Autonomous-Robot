@@ -94,11 +94,14 @@ def find_lib_dirs() -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run ABU Robocon 2027 autonomous simulation match")
     parser.add_argument("--team", choices=["red", "blue"], default="red")
+    parser.add_argument("--field", choices=["official", "legacy"], default="official")
+    parser.add_argument("--robots", choices=["red", "blue", "both", "team"], default="team")
     parser.add_argument("--scenario", choices=["solo", "opponent_shared", "opponent_flip", "opponent_mustika"], default="solo")
     parser.add_argument("--seconds", type=float, default=180.0)
     parser.add_argument("--seed", type=int, default=41)
     parser.add_argument("--target-towers", type=int, default=2)
     parser.add_argument("--disable-mustika", action="store_true")
+    parser.add_argument("--no-judge", action="store_true")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--video", action="store_true")
     parser.add_argument("--wall-timeout", type=float, default=240.0)
@@ -108,13 +111,26 @@ def main() -> int:
 
     args.output.mkdir(parents=True, exist_ok=True)
     world_sdf = args.output / "world.sdf"
-    gen_cmd = [
-        sys.executable, str(ROOT / "scripts" / "generate_world.py"),
-        "--seed", str(args.seed),
-        "--robots", args.team,
-        "--rtf", str(args.rtf),
-        "--output", str(world_sdf),
-    ]
+    robots_opt = args.team if args.robots == "team" else args.robots
+    if args.field == "official":
+        gen_cmd = [
+            sys.executable, str(ROOT / "scripts" / "generate_official_world.py"),
+            "--robots", robots_opt,
+            "--rtf", str(args.rtf),
+            "--output", str(world_sdf),
+        ]
+        if not args.disable_mustika:
+            gen_cmd.append("--with-mustika")
+        if args.headless:
+            gen_cmd.append("--headless")
+    else:
+        gen_cmd = [
+            sys.executable, str(ROOT / "scripts" / "generate_world.py"),
+            "--seed", str(args.seed),
+            "--robots", robots_opt,
+            "--rtf", str(args.rtf),
+            "--output", str(world_sdf),
+        ]
     subprocess.run(gen_cmd, check=True)
     subprocess.run([sys.executable, str(ROOT / "scripts" / "generate_robots.py")], check=True)
 
@@ -133,42 +149,44 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, interrupt_match)
     try:
-        # 1. Gazebo Jetty DARTsim
+        # 1. Gazebo Jetty (ODE on official arena; DART on legacy custom world)
         gz_log = open(args.output / "gz.log", "w")
-        gz_cmd = [GZ_BIN, "sim"] + (["-s"] if args.headless else []) + [
-            "-r",
-            "--physics-engine", DART_PLUGIN,
-            str(world_sdf),
-        ]
+        gz_cmd = [GZ_BIN, "sim"] + (["-s"] if args.headless else []) + ["-r"]
+        if args.field != "official":
+            gz_cmd += ["--physics-engine", DART_PLUGIN]
+        gz_cmd.append(str(world_sdf))
         procs.append(subprocess.Popen(gz_cmd, env=gz_env, stdout=gz_log, stderr=subprocess.STDOUT, start_new_session=True))
-        time.sleep(1.2)
+        time.sleep(3.0)
 
-        # 2. Simulator-side raytraced sensor renderer (clean gz-transport15 env)
-        sens_log = open(args.output / "sim_sensors.log", "w")
-        sens_cmd = [
-            find_bin("robocon_judge", "robocon_sim_sensors"),
-            "--world", "robocon2027",
-            "--team", args.team,
-            "--seed", str(args.seed),
-            "--ambient", str(seed_prof.get("ambient_scale", 1.0)),
-            "--noise", str(seed_prof.get("sensor_noise_scale", 1.0)),
-            "--rate", "10",
-        ]
-        if args.video:
-            sens_cmd.extend(["--video-out", str(args.output / "match_demo.avi")])
-        procs.append(subprocess.Popen(sens_cmd, env=gz_env, stdout=sens_log, stderr=subprocess.STDOUT, start_new_session=True))
+        # 2. Synthetic sensors ONLY for legacy world; official mode uses genuine Gazebo gpu_lidar & rgbd_camera
+        if args.field != "official":
+            sens_log = open(args.output / "sim_sensors.log", "w")
+            sens_cmd = [
+                find_bin("robocon_judge", "robocon_sim_sensors"),
+                "--world", "robocon2027",
+                "--team", args.team,
+                "--seed", str(args.seed),
+                "--ambient", str(seed_prof.get("ambient_scale", 1.0)),
+                "--noise", str(seed_prof.get("sensor_noise_scale", 1.0)),
+                "--rate", "10",
+            ]
+            if args.video:
+                sens_cmd.extend(["--video-out", str(args.output / "match_demo.avi")])
+            procs.append(subprocess.Popen(sens_cmd, env=gz_env, stdout=sens_log, stderr=subprocess.STDOUT, start_new_session=True))
 
-        # 3. Independent Match Judge
-        judge_log = open(args.output / "judge.log", "w")
-        judge_cmd = [
-            find_bin("robocon_judge", "robocon_judge_node"),
-            "--world", "robocon2027",
-            "--output", str(args.output),
-            "--duration", str(args.seconds),
-            "--field-yaml", str(ROOT / "config" / "field_v1_1.yaml"),
-        ]
-        judge_proc = subprocess.Popen(judge_cmd, env=gz_env, stdout=judge_log, stderr=subprocess.STDOUT, start_new_session=True)
-        procs.append(judge_proc)
+        # 3. Optional local Practice Judge (never used in remote competition client)
+        judge_proc = None
+        if not args.no_judge:
+            judge_log = open(args.output / "judge.log", "w")
+            judge_cmd = [
+                find_bin("robocon_judge", "robocon_judge_node"),
+                "--world", "robocon2027",
+                "--output", str(args.output),
+                "--duration", str(args.seconds),
+                "--field-yaml", str(ROOT / "config" / "field_v1_1.yaml"),
+            ]
+            judge_proc = subprocess.Popen(judge_cmd, env=gz_env, stdout=judge_log, stderr=subprocess.STDOUT, start_new_session=True)
+            procs.append(judge_proc)
 
         # 4. Isolated ros_gz_bridge instances (Rule 11.11)
         for role_key in ("tr", "br"):
@@ -213,9 +231,12 @@ def main() -> int:
         ))
 
         t0 = time.monotonic()
-        while judge_proc.poll() is None:
+        while True:
+            if judge_proc is not None and judge_proc.poll() is not None:
+                break
             if time.monotonic() - t0 > args.wall_timeout:
-                print(f"Wall timeout ({args.wall_timeout}s) exceeded; stopping match.", file=sys.stderr)
+                if judge_proc is not None:
+                    print(f"Wall timeout ({args.wall_timeout}s) exceeded; stopping match.", file=sys.stderr)
                 break
             time.sleep(0.25)
 
@@ -240,6 +261,8 @@ def main() -> int:
             p.wait()
         signal.signal(signal.SIGTERM, previous_sigterm)
 
+    if args.no_judge:
+        return 0
     score_path = args.output / "score.json"
     if not score_path.exists():
         print("ERROR: judge did not produce score.json", file=sys.stderr)

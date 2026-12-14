@@ -20,10 +20,10 @@ python3 -m pytest -q tests
 Chạy bài thử một tháp. Dùng thư mục kết quả mới cho mỗi lượt để đối chiếu log và cấu hình.
 
 ```bash
-python3 scripts/run_match.py --team red --scenario solo --seconds 155 \
+python3 scripts/run_match.py --team red --scenario solo --seconds 180 \
   --seed 41 --target-towers 1 --disable-mustika --headless --rtf 2.0 \
-  --wall-timeout 230 --output artifacts/m4_seed41
-python3 scripts/verify_match.py artifacts/m4_seed41/score.json --seconds 155
+  --wall-timeout 300 --output artifacts/m4_seed41
+python3 scripts/verify_match.py artifacts/m4_seed41/score.json --seconds 180
 ```
 
 Thêm `--video` để yêu cầu xuất AVI từ tiến trình mô phỏng cảm biến. `score.json` ghi điểm và số vi phạm do Judge đo. `events.jsonl` ghi từng lần giao, đặt khối và sự cố. `trace.jsonl` ghi pose thật để đối chiếu với ước lượng SLAM trong `tr_node.log` và `br_node.log`. Script nghiệm thu trả mã lỗi khi điểm hoặc số tháp chưa đủ, có vi phạm hoặc thiếu ảnh chụp điểm đúng thời gian.
