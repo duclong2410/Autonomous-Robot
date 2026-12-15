@@ -169,7 +169,7 @@ def build_tr_sdf(team: str) -> str:
     </link>
     <joint name="lift_joint" type="prismatic">
       <parent>base_link</parent><child>lift_link</child>
-      <axis><xyz>0 0 1</xyz><limit><lower>-0.03</lower><upper>0.70</upper><effort>250</effort><velocity>0.6</velocity></limit></axis>
+      <axis><xyz>0 0 1</xyz><limit><lower>-0.03</lower><upper>0.60</upper><effort>250</effort><velocity>0.6</velocity></limit></axis>
     </joint>
 
     <!-- Camera on top of lift_link with tilt -->
@@ -228,17 +228,17 @@ def build_tr_sdf(team: str) -> str:
 
     <!-- Parallel gripper jaws (narrow 14mm blade fits 40mm Storage column gaps cleanly) -->
     <link name="left_jaw">
-      <pose>0.30 0.192 0.13 0 0 0</pose>
-      <inertial>{box_inertia(0.6, 0.16, 0.014, 0.14)}</inertial>
+      <pose>0.30 0.192 0.14 0 0 0</pose>
+      <inertial>{box_inertia(0.35, 0.16, 0.014, 0.16)}</inertial>
       <collision name="col">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
         <surface>
           <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
           <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
         </surface>
       </collision>
       <visual name="vis">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
         <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
       </visual>
       <sensor name="left_jaw_contact" type="contact">
@@ -251,17 +251,17 @@ def build_tr_sdf(team: str) -> str:
     </joint>
 
     <link name="right_jaw">
-      <pose>0.30 -0.192 0.13 0 0 0</pose>
-      <inertial>{box_inertia(0.6, 0.16, 0.014, 0.14)}</inertial>
+      <pose>0.30 -0.192 0.14 0 0 0</pose>
+      <inertial>{box_inertia(0.35, 0.16, 0.014, 0.16)}</inertial>
       <collision name="col">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
         <surface>
           <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
           <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
         </surface>
       </collision>
       <visual name="vis">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
         <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
       </visual>
       <sensor name="right_jaw_contact" type="contact">
@@ -270,6 +270,47 @@ def build_tr_sdf(team: str) -> str:
     </link>
     <joint name="right_jaw_joint" type="prismatic">
       <parent>wrist_link</parent><child>right_jaw</child>
+      <axis><xyz>0 1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
+    </joint>
+
+    <!-- Independent upper compliant jaw fingers clamping top stacked Earth block at its COM (z=0.50 -> +0.525 at pick) -->
+    <link name="left_upper_jaw">
+      <pose>0.30 0.192 0.50 0 0 0</pose>
+      <inertial>{box_inertia(0.25, 0.16, 0.014, 0.16)}</inertial>
+      <collision name="col">
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
+        <surface>
+          <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
+          <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
+        </surface>
+      </collision>
+      <visual name="vis">
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
+        <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="left_upper_jaw_joint" type="prismatic">
+      <parent>wrist_link</parent><child>left_upper_jaw</child>
+      <axis><xyz>0 -1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
+    </joint>
+
+    <link name="right_upper_jaw">
+      <pose>0.30 -0.192 0.50 0 0 0</pose>
+      <inertial>{box_inertia(0.25, 0.16, 0.014, 0.16)}</inertial>
+      <collision name="col">
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
+        <surface>
+          <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
+          <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
+        </surface>
+      </collision>
+      <visual name="vis">
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
+        <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="right_upper_jaw_joint" type="prismatic">
+      <parent>wrist_link</parent><child>right_upper_jaw</child>
       <axis><xyz>0 1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
     </joint>
 
@@ -302,13 +343,19 @@ def build_tr_sdf(team: str) -> str:
       <joint_name>wrist_roll_joint</joint_name><topic>{ns}/wrist_roll/cmd_pos</topic><p_gain>25</p_gain><i_gain>2</i_gain><d_gain>0.5</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>cam_tilt_joint</joint_name><topic>{ns}/cam_tilt/cmd_pos</topic><p_gain>15</p_gain><i_gain>1</i_gain><d_gain>3</d_gain>
+      <joint_name>cam_tilt_joint</joint_name><topic>{ns}/cam_tilt/cmd_pos</topic><p_gain>0.40</p_gain><i_gain>0.02</i_gain><d_gain>0.015</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>left_jaw_joint</joint_name><topic>{ns}/left_jaw/cmd_pos</topic><p_gain>1200</p_gain><i_gain>100</i_gain><d_gain>25</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>right_jaw_joint</joint_name><topic>{ns}/right_jaw/cmd_pos</topic><p_gain>1200</p_gain><i_gain>100</i_gain><d_gain>25</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>left_upper_jaw_joint</joint_name><topic>{ns}/left_jaw/cmd_pos</topic><p_gain>500</p_gain><i_gain>40</i_gain><d_gain>14</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>right_upper_jaw_joint</joint_name><topic>{ns}/right_jaw/cmd_pos</topic><p_gain>500</p_gain><i_gain>40</i_gain><d_gain>14</d_gain>
     </plugin>
   </model>
 </sdf>
@@ -326,7 +373,7 @@ def build_br_sdf(team: str) -> str:
   <model name="br_robot_{team}">
     <link name="base_link">
       <pose>0.02 0 0.120 0 0 0</pose>
-      <inertial>{box_inertia(20.5, 0.56, 0.42, 0.14)}</inertial>
+      <inertial><pose>-0.03 0 0 0 0 0</pose>{box_inertia(20.5, 0.56, 0.42, 0.14)}</inertial>
       <collision name="chassis_col">
         <geometry><box><size>0.56 0.42 0.14</size></box></geometry>
       </collision>
@@ -473,7 +520,7 @@ def build_br_sdf(team: str) -> str:
     </joint>
 
     <link name="rear_leg">
-      <pose>-0.24 0 0.22 0 0 0</pose>
+      <pose>-0.21 0 0.22 0 0 0</pose>
       <inertial>{box_inertia(1.00, 0.08, 0.34, 0.32)}</inertial>
       <visual name="foot_vis">
         <pose>0 0 -0.15 0 0 0</pose>
@@ -487,7 +534,7 @@ def build_br_sdf(team: str) -> str:
     </joint>
 
     <link name="rear_climb_wheel">
-      <pose>-0.24 0 0.07 1.5707963 0 0</pose>
+      <pose>-0.21 0 0.07 1.5707963 0 0</pose>
       <inertial>{cyl_inertia(0.45, 0.04, 0.28)}</inertial>
       <collision name="col">
         <geometry><cylinder><radius>0.04</radius><length>0.28</length></cylinder></geometry>
@@ -503,7 +550,7 @@ def build_br_sdf(team: str) -> str:
       <axis><xyz expressed_in="__model__">0 1 0</xyz></axis>
     </joint>
 
-    <!-- Vertical lift carriage (0 .. 0.87m; active height <= 1.18m <= 1.20m ABU V1.1) -->
+    <!-- Vertical lift carriage (0 .. 0.61m; max upper jaw top 0.57+0.61 = 1.18m <= 1.20m ABU V1.1 Rule 11.7) -->
     <link name="lift_link">
       <pose>-0.02 0 0.13 0 0 0</pose>
       <inertial>{box_inertia(2.0, 0.14, 0.18, 0.08)}</inertial>
@@ -514,7 +561,7 @@ def build_br_sdf(team: str) -> str:
     </link>
     <joint name="lift_joint" type="prismatic">
       <parent>base_link</parent><child>lift_link</child>
-      <axis><xyz>0 0 1</xyz><limit><lower>-0.05</lower><upper>0.87</upper><effort>300</effort><velocity>0.6</velocity></limit></axis>
+      <axis><xyz>0 0 1</xyz><limit><lower>-0.05</lower><upper>0.61</upper><effort>300</effort><velocity>0.6</velocity></limit></axis>
     </joint>
 
     <link name="camera_link">
@@ -542,7 +589,7 @@ def build_br_sdf(team: str) -> str:
       <axis><xyz>0 1 0</xyz><limit><lower>-0.7</lower><upper>0.7</upper><effort>20</effort><velocity>2.0</velocity></limit></axis>
     </joint>
 
-    <!-- Horizontal extend arm (0 .. 0.48m) -->
+    <!-- Horizontal extend arm (0 .. 0.62m) -->
     <link name="extend_link">
       <pose>0.14 0 0.13 0 0 0</pose>
       <inertial>{box_inertia(1.4, 0.22, 0.14, 0.05)}</inertial>
@@ -553,12 +600,12 @@ def build_br_sdf(team: str) -> str:
     </link>
     <joint name="extend_joint" type="prismatic">
       <parent>lift_link</parent><child>extend_link</child>
-      <axis><xyz>1 0 0</xyz><limit><lower>0.0</lower><upper>0.48</upper><effort>180</effort><velocity>0.8</velocity></limit></axis>
+      <axis><xyz>1 0 0</xyz><limit><lower>0.0</lower><upper>0.62</upper><effort>180</effort><velocity>0.8</velocity></limit></axis>
     </joint>
 
-    <!-- Wrist pitch joint around Y (+-90 deg flips Sky Red/Blue top face, 180 deg flips) -->
+    <!-- Wrist pitch joint around Y (+-90 deg flips Sky Red/Blue top face; +0.21m finger offset saves 0.15m lift height) -->
     <link name="wrist_link">
-      <pose>0.26 0 0.13 0 0 0</pose>
+      <pose>0.11 0 0.13 0 0 0</pose>
       <inertial>{cyl_inertia(0.6, 0.05, 0.08)}</inertial>
       <visual name="vis">
         <pose>0 0 0 1.5707963 0 0</pose>
@@ -617,6 +664,47 @@ def build_br_sdf(team: str) -> str:
       <axis><xyz>0 1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
     </joint>
 
+    <!-- Independent upper jaw fingers on extend_link (bottom z=0.49m clears pitched lower jaw/Sky; top <= 0.57 + 0.61 = 1.18m) -->
+    <link name="left_upper_jaw">
+      <pose>0.32 0.192 0.53 0 0 0</pose>
+      <inertial>{box_inertia(0.25, 0.20, 0.014, 0.08)}</inertial>
+      <collision name="col">
+        <geometry><box><size>0.20 0.014 0.08</size></box></geometry>
+        <surface>
+          <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
+          <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
+        </surface>
+      </collision>
+      <visual name="vis">
+        <geometry><box><size>0.20 0.014 0.08</size></box></geometry>
+        <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="left_upper_jaw_joint" type="prismatic">
+      <parent>extend_link</parent><child>left_upper_jaw</child>
+      <axis><xyz>0 -1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
+    </joint>
+
+    <link name="right_upper_jaw">
+      <pose>0.32 -0.192 0.53 0 0 0</pose>
+      <inertial>{box_inertia(0.25, 0.20, 0.014, 0.08)}</inertial>
+      <collision name="col">
+        <geometry><box><size>0.20 0.014 0.08</size></box></geometry>
+        <surface>
+          <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
+          <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
+        </surface>
+      </collision>
+      <visual name="vis">
+        <geometry><box><size>0.20 0.014 0.08</size></box></geometry>
+        <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="right_upper_jaw_joint" type="prismatic">
+      <parent>extend_link</parent><child>right_upper_jaw</child>
+      <axis><xyz>0 1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
+    </joint>
+
     <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
       <left_joint>left_wheel_joint</left_joint>
       <right_joint>right_wheel_joint</right_joint>
@@ -646,13 +734,19 @@ def build_br_sdf(team: str) -> str:
       <joint_name>wrist_roll_joint</joint_name><topic>{ns}/wrist_roll/cmd_pos</topic><p_gain>55</p_gain><i_gain>5</i_gain><d_gain>1.0</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>cam_tilt_joint</joint_name><topic>{ns}/cam_tilt/cmd_pos</topic><p_gain>15</p_gain><i_gain>1</i_gain><d_gain>3</d_gain>
+      <joint_name>cam_tilt_joint</joint_name><topic>{ns}/cam_tilt/cmd_pos</topic><p_gain>0.40</p_gain><i_gain>0.02</i_gain><d_gain>0.015</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>left_jaw_joint</joint_name><topic>{ns}/left_jaw/cmd_pos</topic><p_gain>1200</p_gain><i_gain>100</i_gain><d_gain>25</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>right_jaw_joint</joint_name><topic>{ns}/right_jaw/cmd_pos</topic><p_gain>1200</p_gain><i_gain>100</i_gain><d_gain>25</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>left_upper_jaw_joint</joint_name><topic>{ns}/left_jaw/cmd_pos</topic><p_gain>500</p_gain><i_gain>40</i_gain><d_gain>14</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>right_upper_jaw_joint</joint_name><topic>{ns}/right_jaw/cmd_pos</topic><p_gain>500</p_gain><i_gain>40</i_gain><d_gain>14</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>front_leg_joint</joint_name><topic>{ns}/front_leg/cmd_pos</topic><p_gain>1800</p_gain><i_gain>80</i_gain><d_gain>160</d_gain>

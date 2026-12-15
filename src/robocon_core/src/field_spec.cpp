@@ -233,7 +233,7 @@ bool FieldSpec::IsPointPermittedForBR(Team team, double x, double y, double z, b
   if (IsInOpponentExclusiveArea(team, x, y)) return false;
   const Rect2D transfer_doorway{(team == Team::RED) ? -4.000 : 2.970,
                                 (team == Team::RED) ? -2.970 : 4.000, -1.800, -0.800};
-  if (L2Platform().contains(x, y) || L1Platform().contains(x, y) ||
+  if (L2Platform().contains(x, y) || L1Platform().contains(x, y, 0.030) ||
       TransferArea(team).contains(x, y) || transfer_doorway.contains(x, y)) {
     return true;
   }

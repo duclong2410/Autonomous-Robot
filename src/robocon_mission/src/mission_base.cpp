@@ -44,7 +44,7 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
   const double py0 = get_parameter("init_y").as_double();
   const double pyaw0 = get_parameter("init_yaw").as_double();
   Pose2D init_pose{std::isfinite(px0) ? px0 : start_rect.cx(),
-                   std::isfinite(py0) ? py0 : start_rect.cy(),
+                   std::isfinite(py0) ? py0 : (start_rect.cy() + ((role_ == RobotRole::TR) ? -0.055 : -0.080)),
                    std::isfinite(pyaw0) ? pyaw0 : (0.5 * M_PI)};
   slam_.SetWheelAxleOffset(0.12);
   slam_.Initialize(init_pose, FloorLevel::GROUND);
@@ -130,7 +130,10 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
   sub_scan_ = create_subscription<sensor_msgs::msg::LaserScan>(
       ns_ + "/scan", latest_sensor_qos, [this](const sensor_msgs::msg::LaserScan::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
-        bool carrying = (JointPos("left_jaw_joint") > -0.025 && JointPos("left_jaw_joint") < 0.14);
+        const double jl = JointPos("left_jaw_joint"), jr = JointPos("right_jaw_joint");
+        const double ext = JointPos("extend_joint", 0.0);
+        const bool mask_blade = (role_ == RobotRole::TR);
+        bool carrying = (jl > -0.025 && jl < 0.14) && (jr > -0.025 && jr < 0.14);
         state_.lidar_pts_local.clear();
         for (size_t i = 0; i < m->ranges.size(); ++i) {
           float r = m->ranges[i];
@@ -139,11 +142,13 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
             if (std::abs(ang) > 2.45) continue;  // Filter rear mast self-occlusion matching SlamEngine
             double lx = 0.22 + r * std::cos(ang);
             double ly = r * std::sin(ang);
-            if (carrying && lx > 0.05 && lx < 0.75 && std::abs(ly) < 0.28) continue;
+            const bool blade = mask_blade && lx > 0.18 && lx < 0.42 + ext && std::abs(ly) > 0.15 && std::abs(ly) < 0.27;
+            if ((carrying && lx > 0.05 && lx < 0.75 && std::abs(ly) < 0.28) || blade) continue;
             state_.lidar_pts_local.emplace_back(lx, ly);
           }
         }
-        slam_.ProcessScan(m->ranges, m->angle_min, m->angle_increment, m->range_min, m->range_max, 0.22, carrying);
+        slam_.ProcessScan(m->ranges, m->angle_min, m->angle_increment, m->range_min, m->range_max,
+                          0.22, carrying, mask_blade ? ext : -1.0);
         watchdog_.UpdateStreamTime("scan", state_.sim_time);
       });
 
@@ -366,6 +371,11 @@ void RobotAgentBase::TimerCallback() {
 
   OnControlStep(dt);
   auto filtered = freeze_latch_.Filter(last_cmd_);
+  if (role_ == RobotRole::BR) {
+    const double leg_cap =
+        (JointPos("front_leg_joint", 0.0) < -0.05 || JointPos("rear_leg_joint", 0.0) < -0.05) ? 0.28 : 0.605;
+    filtered.lift_z = std::min(filtered.lift_z, leg_cap);
+  }
   driver_->Publish(filtered);
   if (last_log_sim_t_ < 0.0 || (state_.sim_time - last_log_sim_t_) >= 1.5) {
     last_log_sim_t_ = state_.sim_time;

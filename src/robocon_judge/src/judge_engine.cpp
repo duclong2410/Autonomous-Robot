@@ -60,6 +60,8 @@ void JudgeEngine::Reset(double match_duration_s) {
   events_.clear();
   robot_entered_l1_.clear();
   robot_in_retry_.clear();
+  last_holder_team_.clear();
+  step_warned_robots_.clear();
 }
 
 Team JudgeEngine::RobotTeam(const std::string& robot_name) {
@@ -102,8 +104,14 @@ void JudgeEngine::Step(const WorldSnapshot& snap) {
   last_snap_ = snap;
 
   for (const auto& r : snap.robots) {
-    if (r.role == RobotRole::BR && field_.L1Platform().contains(r.pos.x(), r.pos.y(), -0.35) && r.pos.z() >= 0.55) {
+    if (r.role == RobotRole::BR &&
+        (r.has_entered_l1 || (field_.L1Platform().contains(r.pos.x(), r.pos.y(), -0.35) && r.pos.z() >= 0.55))) {
       robot_entered_l1_[r.name] = true;
+    }
+  }
+  for (const auto& o : snap.objects) {
+    if (!o.held_by.empty()) {
+      last_holder_team_[o.id] = RobotTeam(o.held_by);
     }
   }
 
@@ -130,32 +138,46 @@ void JudgeEngine::CheckAreaAndCarryLimits(const WorldSnapshot& snap) {
   for (const auto& r : snap.robots) {
     if (r.in_retry) continue;
 
-    // Rule 6.1 Area Violation using vertical projection corners (Rule 4.3.3)
+    // Rule 6.1 Area Violation using vertical projection corners (Rule 4.3.3) & FAQ 6a corridor revocation
+    const bool allow_br_corridor = (!robot_entered_l1_[r.name] && r.on_ramp_or_retry) || r.in_retry;
     bool area_ok = true;
     std::string viol_detail;
     if (r.footprint_xy.empty()) {
       area_ok = (r.role == RobotRole::TR)
                     ? field_.IsPointPermittedForTR(r.team, r.pos.x(), r.pos.y(), r.pos.z())
-                    : field_.IsPointPermittedForBR(r.team, r.pos.x(), r.pos.y(), r.pos.z(), r.on_ramp_or_retry);
+                    : field_.IsPointPermittedForBR(r.team, r.pos.x(), r.pos.y(), r.pos.z(), allow_br_corridor);
       if (!area_ok) {
         char buf[160];
         std::snprintf(buf, sizeof(buf), "Area boundary projection violation pos=(%.3f,%.3f,%.3f) ramp=%d",
-                      r.pos.x(), r.pos.y(), r.pos.z(), r.on_ramp_or_retry ? 1 : 0);
+                      r.pos.x(), r.pos.y(), r.pos.z(), allow_br_corridor ? 1 : 0);
         viol_detail = buf;
       }
     } else {
       for (const auto& pt : r.footprint_xy) {
         bool ok = (r.role == RobotRole::TR)
                       ? field_.IsPointPermittedForTR(r.team, pt.x(), pt.y(), r.pos.z())
-                      : field_.IsPointPermittedForBR(r.team, pt.x(), pt.y(), r.pos.z(), r.on_ramp_or_retry);
+                      : field_.IsPointPermittedForBR(r.team, pt.x(), pt.y(), r.pos.z(), allow_br_corridor);
         if (!ok) {
           area_ok = false;
           char buf[160];
           std::snprintf(buf, sizeof(buf), "Area boundary projection violation pos=(%.3f,%.3f,%.3f) pt=(%.3f,%.3f) ramp=%d",
-                        r.pos.x(), r.pos.y(), r.pos.z(), pt.x(), pt.y(), r.on_ramp_or_retry ? 1 : 0);
+                        r.pos.x(), r.pos.y(), r.pos.z(), pt.x(), pt.y(), allow_br_corridor ? 1 : 0);
           viol_detail = buf;
           break;
         }
+      }
+    }
+    if (r.role == RobotRole::BR && r.pos.z() >= 0.58 && r.pos.z() <= 0.92) {
+      auto in_v10_step = [](double px, double py) {
+        return std::abs(px) >= 1.495 && std::abs(px) <= 1.800 && std::abs(py) <= 0.500;
+      };
+      bool hit_step = in_v10_step(r.pos.x(), r.pos.y());
+      for (const auto& pt : r.footprint_xy) {
+        if (in_v10_step(pt.x(), pt.y())) hit_step = true;
+      }
+      if (hit_step && step_warned_robots_.insert(r.name).second) {
+        Emit(snap.sim_time, TeamStr(r.team), r.name, "", "V1.1/C5", "V11_NONEXISTENT_STEP",
+             "l1", "l2_step_band", "BR entered deleted V1.0 L1->L2 step band |x| in [1.495,1.800], |y|<=0.500");
       }
     }
     if (!area_ok) {
@@ -309,16 +331,60 @@ void JudgeEngine::CheckTransferAndPlacements(const WorldSnapshot& snap) {
       auto spot_opt = field_.FindBuildingSpot(o.pos.x(), o.pos.y(), o.pos.z());
       if (spot_opt.has_value()) {
         auto& ts = towers_[spot_opt->id];
+        auto check_l2_br_present = [&](Team placer_team, bool is_sky) -> bool {
+          if (spot_opt->level != 2) return true;
+          bool present = false;
+          for (const auto& r : snap.robots) {
+            if (r.role == RobotRole::BR && r.team == placer_team && r.all_wheels_on_l2) {
+              present = true;
+              break;
+            }
+          }
+          if (!present) {
+            invalidated_objects_.insert(o.id);
+            if (is_sky) {
+              forced_retry_count_++;
+              Emit(snap.sim_time, TeamStr(placer_team), "br", o.id, "3.5.4/FAQ3m", "FORCED_RETRY",
+                   "placing_l2_sky", "invalidated", "Placing team BR not physically present on L2");
+            } else {
+              failure_count_++;
+              Emit(snap.sim_time, TeamStr(placer_team), "br", o.id, "3.5.4/FAQ3n", "FAILURE",
+                   "placing_l2_earth", "invalidated", "Placing team BR not physically present on L2");
+            }
+            return false;
+          }
+          return true;
+        };
         if (o.type == ObjectType::EARTH_RED || o.type == ObjectType::EARTH_BLUE) {
-          Team placer_team = (o.type == ObjectType::EARTH_RED) ? Team::RED : Team::BLUE;
+          Team placer_team = last_holder_team_.count(o.id)
+                                 ? last_holder_team_[o.id]
+                                 : ((o.type == ObjectType::EARTH_RED) ? Team::RED : Team::BLUE);
           double z_rel = o.pos.z() - spot_opt->center.z();
-          if (ts.earth1_id.empty() && std::abs(z_rel - 0.5 * field_.earth_size) < 0.06) {
+          if (ts.earth1_id.empty() && std::abs(z_rel - 0.5 * field_.earth_size) < 0.025) {
+            if (!check_l2_br_present(placer_team, false)) continue;
+            const Eigen::Matrix3d R = o.quat.toRotationMatrix();
+            const double max_vertical = std::max({std::abs(R(2, 0)), std::abs(R(2, 1)), std::abs(R(2, 2))});
+            const bool flat = (max_vertical >= 0.9961947);  // cos(5 deg)
+            const double hx = 0.5 * field_.earth_size * (std::abs(R(0, 0)) + std::abs(R(0, 1)) + std::abs(R(0, 2)));
+            const double hy = 0.5 * field_.earth_size * (std::abs(R(1, 0)) + std::abs(R(1, 1)) + std::abs(R(1, 2)));
+            const bool inside_spot = (std::abs(o.pos.x() - spot_opt->center.x()) + hx <= 0.25 + 1e-3) &&
+                                     (std::abs(o.pos.y() - spot_opt->center.y()) + hy <= 0.25 + 1e-3);
+            if (!flat || !inside_spot) {
+              invalidated_objects_.insert(o.id);
+              failure_count_++;
+              Emit(snap.sim_time, TeamStr(placer_team), "", o.id, "5.1.4/FAQ8b", "FAILURE",
+                   "placing", "invalidated",
+                   !flat ? "Bottom Earth Block not flat on Building Spot"
+                         : "Bottom Earth Block extends outside 500x500 Building Spot");
+              continue;
+            }
             ts.earth1_id = o.id;
             ts.earth1_owner = placer_team;
             Emit(snap.sim_time, TeamStr(placer_team), "", o.id, "8.2", "TOWER_LAYER",
                  "empty", "earth1", "Earth Block bottom layer placed on " + ts.spot_id);
           } else if (!ts.earth1_id.empty() && ts.earth2_id.empty() && o.id != ts.earth1_id &&
                      std::abs(z_rel - 1.5 * field_.earth_size) < 0.06) {
+            if (!check_l2_br_present(placer_team, false)) continue;
             ts.earth2_id = o.id;
             ts.earth2_owner = placer_team;
             Emit(snap.sim_time, TeamStr(placer_team), "", o.id, "8.2", "TOWER_LAYER",
@@ -335,22 +401,20 @@ void JudgeEngine::CheckTransferAndPlacements(const WorldSnapshot& snap) {
           double expected_sky_z = 2.0 * field_.earth_size + 0.5 * field_.sky_size;
           if (!ts.earth1_id.empty() && !ts.earth2_id.empty() && std::abs(z_rel - expected_sky_z) < 0.06) {
             if (ts.sky_id.empty()) {
-              // Verify Rule 3.5.4: on L2, BR must be physically present on L2
-              if (spot_opt->level == 2) {
-                // Check whichever team's BR is near the spot is on L2
-                bool any_br_on_l2 = false;
+              SkyTopColor col = FieldSpec::ClassifySkyTopFace(o.quat);
+              Team placer_team = Team::RED;
+              if (last_holder_team_.count(o.id)) placer_team = last_holder_team_[o.id];
+              else if (col == SkyTopColor::BLUE) placer_team = Team::BLUE;
+              else if (col != SkyTopColor::RED) {
+                double best_d = 1e9;
                 for (const auto& r : snap.robots) {
-                  if (r.role == RobotRole::BR && r.all_wheels_on_l2) any_br_on_l2 = true;
-                }
-                if (!any_br_on_l2) {
-                  forced_retry_count_++;
-                  invalidated_objects_.insert(o.id);
-                  Emit(snap.sim_time, "neutral", "br", o.id, "3.5.4/6.3", "FORCED_RETRY",
-                       "placing_l2_sky", "invalidated", "BR not physically on L2 when placing L2 Sky Block");
-                  continue;
+                  if (r.role == RobotRole::BR) {
+                    double d = (r.pos.head<2>() - o.pos.head<2>()).norm();
+                    if (d < best_d) { best_d = d; placer_team = r.team; }
+                  }
                 }
               }
-              SkyTopColor col = FieldSpec::ClassifySkyTopFace(o.quat);
+              if (!check_l2_br_present(placer_team, true)) continue;
               ts.sky_id = o.id;
               ts.sky_current_color = col;
               if (col == SkyTopColor::RED || col == SkyTopColor::BLUE) {

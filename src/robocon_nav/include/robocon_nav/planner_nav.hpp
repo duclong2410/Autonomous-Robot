@@ -105,6 +105,8 @@ class LocalNavigator {
 
   void Reset();
 
+  void SetLoadedSpeed(double v) { limits_.v_loaded = v; }
+
   // Adaptive Pure Pursuit + DWA-style dynamic obstacle avoidance with braking check
   NavCommand ComputeControl(const Pose2D& pose, const std::vector<Waypoint>& path,
                             size_t& wp_idx, double current_v, double dt,

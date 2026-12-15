@@ -169,6 +169,8 @@ class JudgeEngine {
   WorldSnapshot last_snap_;
   std::map<std::string, bool> robot_entered_l1_;
   std::map<std::string, bool> robot_in_retry_;
+  std::map<std::string, Team> last_holder_team_;
+  std::set<std::string> step_warned_robots_;
 
   void Emit(double t, const std::string& team, const std::string& robot,
             const std::string& obj, const std::string& rule, const std::string& kind,

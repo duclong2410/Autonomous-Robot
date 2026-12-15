@@ -10,6 +10,7 @@
 #include <sensor_msgs/msg/image.hpp>
 
 #include <deque>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -115,7 +116,7 @@ class VisionPipeline {
   static std::optional<Eigen::Vector2d> LocateGroundSky(
       const cv::Mat& bgr, const cv::Mat& depth_m, const CameraIntrinsics& intr,
       const Eigen::Isometry3d& world_from_camera, const Eigen::Vector2d& nominal,
-      Team team);
+      Team team, double approach_yaw = std::numeric_limits<double>::quiet_NaN());
 
   // Estimate Tower status on known Building Spots from observed detections
   std::vector<TowerObservation> EstimateTowers(

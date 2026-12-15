@@ -65,7 +65,7 @@ class FieldSpec {
   bool IsPointPermittedForBR(Team team, double x, double y, double z, bool on_ramp_or_retry) const;
   bool IsInOpponentExclusiveArea(Team team, double x, double y) const;
   bool IsInsideTransferPrism(Team team, double x, double y, double z, double half_extent = 0.0) const;
-  std::optional<BuildingSpotSpec> FindBuildingSpot(double x, double y, double z, double tol_xy = 0.16) const;
+  std::optional<BuildingSpotSpec> FindBuildingSpot(double x, double y, double z, double tol_xy = 0.0) const;
 
   // Mirror coordinate helper (+x Blue, -x Red)
   static double MirrorX(Team team, double red_x) {

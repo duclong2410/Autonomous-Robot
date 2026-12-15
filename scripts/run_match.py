@@ -107,6 +107,16 @@ def main() -> int:
     parser.add_argument("--wall-timeout", type=float, default=240.0)
     parser.add_argument("--rtf", type=float, default=1.0)
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts" / "match_run")
+    parser.add_argument("--stack-mode", action="store_true")
+    parser.add_argument("--hold", choices=["none", "tr", "br"], default="none")
+    parser.add_argument("--tr-yield", type=float, default=7.5)
+    parser.add_argument("--tr-pose", default="")
+    parser.add_argument("--br-pose", default="")
+    parser.add_argument("--br-start", choices=["ramp", "observe"], default="ramp")
+    parser.add_argument("--br-spot", type=int, choices=[0, 1], default=0)
+    parser.add_argument("--fixture", choices=["none", "g3_stack"], default="none")
+    parser.add_argument("--sky-layout", choices=["v11", "competition_ws"], default="v11")
+    parser.add_argument("--sky-visual", choices=["yellow", "bicolor"], default="yellow")
     args = parser.parse_args()
 
     args.output.mkdir(parents=True, exist_ok=True)
@@ -117,12 +127,20 @@ def main() -> int:
             sys.executable, str(ROOT / "scripts" / "generate_official_world.py"),
             "--robots", robots_opt,
             "--rtf", str(args.rtf),
+            "--sky-layout", args.sky_layout,
+            "--sky-visual", args.sky_visual,
             "--output", str(world_sdf),
         ]
         if not args.disable_mustika:
             gen_cmd.append("--with-mustika")
         if args.headless:
             gen_cmd.append("--headless")
+        if args.tr_pose:
+            gen_cmd.extend(["--tr-pose", args.tr_pose])
+        if args.br_pose:
+            gen_cmd.extend(["--br-pose", args.br_pose])
+        if args.fixture != "none":
+            gen_cmd.extend(["--fixture", args.fixture])
     else:
         gen_cmd = [
             sys.executable, str(ROOT / "scripts" / "generate_world.py"),
@@ -213,6 +231,16 @@ def main() -> int:
             "-p", f"target_towers:={args.target_towers}",
             "-p", f"enable_mustika:={'false' if args.disable_mustika else 'true'}",
         ]
+        if args.stack_mode:
+            tr_cmd.extend(["-p", "stack_mode:=true"])
+        tr_cmd.extend(["-p", f"sky_layout:={args.sky_layout}"])
+        if args.tr_yield != 7.5:
+            tr_cmd.extend(["-p", f"start_yield:={args.tr_yield}"])
+        if args.hold == "tr":
+            tr_cmd.extend(["-p", "auto_start:=false"])
+        if args.tr_pose:
+            tx, ty, tyaw = [v.strip() for v in args.tr_pose.split(",")]
+            tr_cmd.extend(["-p", f"init_x:={tx}", "-p", f"init_y:={ty}", "-p", f"init_yaw:={tyaw}"])
         br_cmd = [
             find_bin("robocon_mission", "br_node"),
             "--ros-args",
@@ -221,6 +249,18 @@ def main() -> int:
             "-p", f"target_towers:={args.target_towers}",
             "-p", f"enable_mustika:={'false' if args.disable_mustika else 'true'}",
         ]
+        if args.stack_mode:
+            br_cmd.extend(["-p", "stack_mode:=true"])
+        br_cmd.extend(["-p", "sky_roll_sign:=-1"])
+        if args.br_start != "ramp":
+            br_cmd.extend(["-p", f"start_phase:={args.br_start}"])
+        if args.br_spot != 0:
+            br_cmd.extend(["-p", f"start_spot:={args.br_spot}"])
+        if args.hold == "br":
+            br_cmd.extend(["-p", "auto_start:=false"])
+        if args.br_pose:
+            bx, by, byaw = [v.strip() for v in args.br_pose.split(",")]
+            br_cmd.extend(["-p", f"init_x:={bx}", "-p", f"init_y:={by}", "-p", f"init_yaw:={byaw}"])
         procs.append(subprocess.Popen(
             tr_cmd, env=ros_env(tr_cfg["ros_domain_id"], lib_dirs),
             stdout=open(args.output / "tr_node.log", "w"), stderr=subprocess.STDOUT, start_new_session=True

@@ -213,25 +213,38 @@ SkyTopColor VisionPipeline::ClassifySkyPatch(const cv::Mat& bgr_patch) {
 std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
     const cv::Mat& bgr, const cv::Mat& depth_m, const CameraIntrinsics& intr,
     const Eigen::Isometry3d& world_from_camera, const Eigen::Vector2d& nominal,
-    Team team) {
+    Team team, double approach_yaw) {
   if (bgr.empty() || bgr.size() != depth_m.size() || bgr.type() != CV_8UC3 ||
       depth_m.type() != CV_32FC1 || intr.fx <= 0.0 || intr.fy <= 0.0) return std::nullopt;
 
-  const double forward_sign = team == Team::RED ? 1.0 : -1.0;
+  const bool explicit_yaw = std::isfinite(approach_yaw);
+  const Eigen::Vector2d u_vec = explicit_yaw
+                                    ? Eigen::Vector2d(std::cos(approach_yaw), std::sin(approach_yaw))
+                                    : Eigen::Vector2d((team == Team::RED) ? 1.0 : -1.0, 0.0);
+  const Eigen::Vector2d v_vec = explicit_yaw
+                                    ? Eigen::Vector2d(-std::sin(approach_yaw), std::cos(approach_yaw))
+                                    : Eigen::Vector2d(0.0, 1.0);
+  const double u_min = explicit_yaw ? -0.18 : -0.70;
+  const double u_max = explicit_yaw ? 0.14 : 0.70;
+  const double v_max = explicit_yaw ? 0.22 : 0.26;
   std::vector<Eigen::Vector2d> samples;
   for (int row = 0; row < bgr.rows; row += 2) {
     for (int col = 0; col < bgr.cols; col += 2) {
       const auto pixel = bgr.at<cv::Vec3b>(row, col);
       const bool is_rb = (std::max(pixel[0], pixel[2]) >= pixel[1] + 38);
-      const bool is_yellow = (pixel[2] >= 130 && pixel[1] >= 130 && pixel[0] <= 90);
+      // Reject robot gold-amber jaws (0.85, 0.65, 0.15 => G/R=0.76) while accepting pure yellow Sky (1,1,0)
+      const bool is_yellow = (pixel[2] >= 120 && pixel[1] >= 120 && pixel[0] <= 75 &&
+                              pixel[1] >= static_cast<int>(0.85 * pixel[2]));
       if (!is_rb && !is_yellow) continue;
       const float depth = depth_m.at<float>(row, col);
-      if (!std::isfinite(depth) || depth < 0.28f || depth > 2.20f) continue;
+      if (!std::isfinite(depth) || depth < 0.22f || depth > 2.20f) continue;
       const Eigen::Vector3d world = world_from_camera * BackProject(col, row, depth, intr);
-      const double x = forward_sign * (world.x() - nominal.x());
-      if (world.z() >= 0.02 && world.z() <= 0.19 &&
-          x >= -0.70 && x <= 0.70 && std::abs(world.y() - nominal.y()) <= 0.26) {
-        samples.emplace_back(x, world.y());
+      const Eigen::Vector2d dxy = world.head<2>() - nominal;
+      const double u = u_vec.dot(dxy);
+      const double v = v_vec.dot(dxy);
+      if (world.z() >= 0.02 && world.z() <= 0.215 &&
+          u >= u_min && u <= u_max && std::abs(v) <= v_max) {
+        samples.emplace_back(u, v);
       }
     }
   }
@@ -239,31 +252,31 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
   std::sort(samples.begin(), samples.end(),
             [](const auto& a, const auto& b) { return a.x() < b.x(); });
   const double front = samples[samples.size() / 10].x();
-  std::vector<double> face_y;
+  std::vector<double> face_v;
   for (const auto& p : samples) {
-    if (std::abs(p.x() - front) <= 0.045) face_y.push_back(p.y());
+    if (std::abs(p.x() - front) <= 0.045) face_v.push_back(p.y());
   }
-  if (face_y.size() < 8) return std::nullopt;
-  std::sort(face_y.begin(), face_y.end());
+  if (face_v.size() < 8) return std::nullopt;
+  std::sort(face_v.begin(), face_v.end());
   // Split into contiguous clusters separated by > 0.08 m so neighbor Sky blocks never merge
   bool found = false;
   double best_score = 1e9;
-  double best_cy = nominal.y();
+  double best_cv = 0.0;
   size_t c_start = 0;
-  for (size_t i = 1; i <= face_y.size(); ++i) {
-    if (i == face_y.size() || (face_y[i] - face_y[i - 1]) > 0.08) {
+  for (size_t i = 1; i <= face_v.size(); ++i) {
+    if (i == face_v.size() || (face_v[i] - face_v[i - 1]) > 0.08) {
       const size_t n = i - c_start;
       if (n >= 8) {
         const size_t trim = n / 10;
-        const double c_low = face_y[c_start + trim];
-        const double c_high = face_y[i - 1 - trim];
+        const double c_low = face_v[c_start + trim];
+        const double c_high = face_v[i - 1 - trim];
         const double w = c_high - c_low;
         if (w >= 0.07 && w <= 0.28) {
-          const double cy = 0.5 * (c_low + c_high);
-          const double score = std::abs(cy - nominal.y());
+          const double cv = 0.5 * (c_low + c_high);
+          const double score = std::abs(cv);
           if (score < best_score) {
             best_score = score;
-            best_cy = cy;
+            best_cv = cv;
             found = true;
           }
         }
@@ -272,7 +285,7 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
     }
   }
   if (!found) return std::nullopt;
-  return Eigen::Vector2d(nominal.x() + forward_sign * (front + 0.10), best_cy);
+  return nominal + (front + 0.10) * u_vec + best_cv * v_vec;
 }
 
 std::vector<VisionDetection> VisionPipeline::ProcessFrame(

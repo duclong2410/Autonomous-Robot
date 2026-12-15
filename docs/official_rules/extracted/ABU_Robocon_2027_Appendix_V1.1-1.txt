@@ -1,0 +1,687 @@
+ABU ASIA-PACIFIC ROBOT CONTEST 2027
+               SOLO, INDONESIA
+
+
+
+
+                    Theme & Rules
+       “The Pursuit of Mustika Nusantara”
+
+
+
+
+                 APPENDIX
+   Game Object Specifications and Game Field Drawings
+
+
+
+
+                    October 2026 (V1.1)
+           To be read together with Rulebook V1.1
+       Asia-Pacific Robot Contest 2027 Solo, Indonesia
+                   Organising Committee
+               http://www.aburobocon2027.id
+ABU Robocon 2027 | Appendix V1.1                                     The Pursuit of Mustika Nusantara
+
+
+
+Revision History
+
+
+
+ Version          Date                 Changes
+
+ V1.1             October 2026         First issue, published together with Rulebook V1.1: specifi-
+                                       cations and drawings of the game objects (Earth Block, Sky
+                                       Block, Mustika) and detailed drawings of the Game Field.
+
+
+
+1. General
+
+
+  1.1 This Appendix is part of the rules of ABU Robocon 2027 and is published separately from the
+        Rulebook (Rulebook Rule 13.6).
+
+  1.2 This Appendix may be updated independently of the Rulebook. Each update will be published
+        on the official website with a new version number and listed in the Revision History.
+
+  1.3 If there is any difference between this Appendix and the Rulebook, the Rulebook prevails
+        unless the Organising Committee announces otherwise.
+
+  1.4 Unless otherwise specified, the dimensions, weights and other physical specifications may
+        have a manufacturing tolerance of ±5% (Rulebook Rule 13.2).
+
+  1.5 The colors and materials of the Game Field are given in Rulebook Section 14. The specification
+        of the Mustika is given in Rulebook Section 2 and Section 14.
+
+
+
+
+                                                   2
+ABU Robocon 2027 | Appendix V1.1                                                 The Pursuit of Mustika Nusantara
+
+
+
+2. Game Objects
+
+
+
+                              Earth Block (Red / Blue)                      Sky Block
+
+ Dimensions                   350 mm × 350 mm × 350 mm                      200 mm × 200 mm × 200 mm
+                              (±5%)                                         (±5%)
+
+ Material                     3-layer corrugated cardboard box              3-layer corrugated cardboard box
+
+ Color                        Original color of the box: red or blue        Original colors of the box: red on
+                                                                            one side and blue on the other (see
+                                                                            the photos)
+
+ Approx. weight               600 g (±20%)                                  220 g (±20%)
+
+ Quantity                     20 per team                                   12 (shared by both teams)
+
+The color of the Sky Block differs slightly from the color of the Earth Block. Please refer to the actual
+product for the exact color. Photos and purchase information are given at the end of this Appendix.
+
+
+                  Earth Block (Red)                              Earth Block (Blue)
+
+
+
+
+            350                                        350
+
+
+                                              350                                         350
+
+
+                             350                                      350
+
+
+
+
+                   Sky Block
+                                                                            Mustika
+
+
+
+            200
+                                        200
+                                                                              Ø≈210
+                       200
+
+
+
+                  red and blue halves
+
+
+
+
+                        Figure 2.1 Game objects (to the same scale). Dimensions in mm.
+
+
+                                                             3
+ABU Robocon 2027 | Appendix V1.1                                                                                                          The Pursuit of Mustika Nusantara
+
+
+
+3. Game Field Drawings
+
+
+This Section gives the dimensions of each part of the Game Field. All dimensions are in millimeters
+(mm). In all plan views, the Red Team Area is on the left and the Blue Team Area is on the right, as
+in Figures 1–3 of the Rulebook. The Game Field is symmetrical about the center line; a dimension
+shown for one team applies to both teams unless stated otherwise. The colors are indicative only
+(see Rulebook Section 14).
+
+
+3.1   Overall Plan
+
+Rulebook reference: Section 2 (Game Field, Ground Area, Level 1, Level 2), Section 14.
+
+
+                                                 RED TEAM AREA                                                         BLUE TEAM AREA
+
+
+
+
+                                       Storage                                                                                                                  Storage
+                                        Area                                                                                                                     Area
+                                                                             Mustika Pillar
+
+                           2500
+                                                                         Ground Shared
+                                                                             Area
+                                                                                                                   L1 Shared Area
+                                                                                                                                                                             4000
+
+
+                                                                                   L1 Retry                             L1 Retry
+                                                                                    Zone                                 Zone
+
+
+
+
+                                                  Ramp                                                                                               Ramp
+
+
+
+
+      11000 (Game Field)
+                                                                                                Level 2 (L2)
+
+
+
+
+                                                                    Level 1 (L1)                                               Level 1 (L1)
+                           6000 (L1)                                                                                                                                         3000 (L2)
+
+                                                                                                    Central
+                                                                                                     Pillar
+                                                  Transfer                                                                                           Transfer
+                                                    Area                                                                                               Area
+
+
+
+
+                                                    Stairs                                                                                             Stairs
+
+
+
+
+                                                                                                                                                                             4000
+                                          Ground Area                                                                 Building Spot                   Ground Area
+
+                           2500
+                                                                    Ground Shared
+                                                                        Area
+
+
+
+                                       Start/                                                                                                                       Start/
+                                       Retry                                                                                                                        Retry
+
+
+
+
+                                                             5500                                                                             5500
+
+                                                                                              11000 (Game Field)
+
+
+
+
+                                                 Figure 3.1 Plan view of the Game Field. Dimensions in mm.
+
+
+                                                                                                     4
+ABU Robocon 2027 | Appendix V1.1                                                                       The Pursuit of Mustika Nusantara
+
+
+
+3.2          Ground Area
+
+Rulebook reference: Section 2 (Start/Retry Zone, Storage Area, Ground Shared Area, Mustika Pillar).
+
+
+
+
+              Blue Team Area
+              (Red Team Area
+                is mirrored)
+
+
+
+                                                                                                                     2000
+
+
+
+
+                                                                           700
+                               Start/Retry              Start/Retry
+                                                                                                                                                     1000
+                                  Zone                     Zone                                                  Storage Area
+
+
+
+
+                                 700            100       700
+
+  Game Field Boundary
+
+
+
+
+(a) Start/Retry Zones (two per team, 700 × 700 each)                                           (b) Storage Area (1000 × 2000)
+
+
+
+
+                      1200 (Ground Shared Area)
+
+                                                                                                                         Game Field Boundary
+                      100            1000               100
+
+
+
+               100
+                                                                                                                                               750
+                                                                                                                  1000
+
+
+
+      1200     1000                                                                                    Pillar Ø270
+                                                                                                       Receptacle Ø180
+
+
+
+
+                                                                   200
+                                                                                                1000
+               100
+
+
+
+
+                                                                   650
+
+
+                                                                                                           500              500
+
+
+                                             Game Field Boundary
+
+
+
+
+(c) Ground Shared Area (1200 × 1200) with the Sky                                    (d) Mustika Pillar and the Ground Shared Area around
+  Block grid: 5 × 5 cells of 200 × 200. The 12 Sky                                       it (1000 × 1000), centered on the center line
+Blocks are placed on the light-yellow cells; the center
+                            cell is left empty.
+ Figure 3.2 Details of the Ground Area. Each detail is drawn to its own scale. Dimensions in mm, measured
+ from the inner face of the Game Field Boundary. The Blue side is shown for (a) and (b); the Red side is the
+                                                                         mirror image.
+
+
+                                                                                 5
+ABU Robocon 2027 | Appendix V1.1                                                                                                              The Pursuit of Mustika Nusantara
+
+
+
+3.3               Level 1
+
+Rulebook reference: Section 2 (Level 1, Transfer Area, Stairs, Ramp, Building Spot, L1 Retry Zone,
+L1 Shared Area).
+
+
+                                                                              Building Spot on the center line                                                                    Building Spot 500 × 500
+                                                                               (L1 Shared Area 750 × 1000)                                                                        (6 on Level 1)
+
+
+                                                                                                              6000 (L1)
+                                                                                   700             1500                     1500              700
+
+                   300
+                                                                                  L1 Retry                                                  L1 Retry
+                                                                                   Zone                                                      Zone
+
+
+                                                                                                                                                                                                            1500
+
+
+
+
+                   3500 (ramp)
+                                 Ramp                                                                                                                                                       Ramp
+
+
+
+
+                                                        Level 1 (L1) — Red side                                                                        Level 1 (L1) — Blue side
+                                                                                                               Level 2
+
+
+
+
+      6000 (L1)                                                                                                                                                                                             3000 (L2)
+                                  1000
+
+
+
+
+                   1000
+                                 Transfer                                                                                                                                                   Transfer
+                                   Area                                                                                                                                                       Area
+
+
+
+                                                                                                  720
+                                                                                                                 1000
+                   900             Stairs                                                                                                                                                     Stairs        1500
+
+                                                                                                        750
+                                                                                                                                       1970                                       500
+                   300
+
+                                                                                                                           A
+                                                      1500                                                    3000 (L2)                                1500
+
+
+
+
+                                                                                             Detail A
+                                            1000
+
+
+
+
+                                             500
+                                                                                                                 Detail A: the dimensions of Level 1 and Level 2
+                                                                                                                 (6000, 1500, 3000) are measured to the
+                                                                                                                 outer face of the L1 Perimeter Barrier, i.e. the
+           750                                                                                                   edge of Level 1. Areas and spots on the Level 1
+                                                                                                                 floor (750, 700, 500) start at the inner face of
+                                                                                                                 the 30 mm barrier.
+
+
+        30
+
+
+                                                   L1 Perimeter Barrier (30 mm)
+
+
+
+
+ Figure 3.3 Plan view of Level 1 with the stairs, Transfer Areas and ramps, and Detail A. Dimensions in mm.
+ Level 1 and Level 2 (6000, 1500, 3000) are measured to the outer face of the L1 Perimeter Barrier (30 mm
+thick); areas and spots on the Level 1 floor start at its inner face. The layout is symmetrical; some dimensions
+                                            are shown on one side only. Each Transfer Area is 1000 × 1000.
+
+
+
+
+                                                                                                                   6
+ABU Robocon 2027 | Appendix V1.1                                                                      The Pursuit of Mustika Nusantara
+
+
+
+3.4   Level 2 and the Pillars
+
+Rulebook reference: Section 2 (Level 2, Central Pillar, Mustika Pillar).
+
+
+
+                                                                  3000 (L2)
+
+
+
+
+                                                                              Central Pillar
+                                                                              Ø270
+
+
+
+
+                               3000 (L2)
+
+
+
+
+                                                                                                         500
+
+
+
+
+                                               500                                              500
+                                                        1500                         1500
+
+
+
+
+ Figure 3.4 Plan view of Level 2 (3000 × 3000) with four Building Spots (500 × 500) at the corners and the
+                                     Central Pillar at the center. Dimensions in mm.
+
+                                                                                                 Central Pillar
+                                                                                                                  Receptacle Ø180
+                                                                                                                  Mustika Ø≈210
+
+                                                                                                                   100
+
+
+
+
+                                                                                          800
+
+
+
+
+                                                                                                                         1700 (top of pillar)
+                          Mustika Pillar
+                                                     Receptacle Ø180
+                                                     Mustika Ø≈210
+
+
+
+
+                                                      100                     Level 2 platform                                                  900
+
+
+                    500
+
+
+
+
+                               Ø270
+
+
+
+ Figure 3.5 Mustika Pillar (left) and Central Pillar (right), sectioned through the axis. The Mustika is shown
+                                           seated in the receptacle. Dimensions in mm.
+
+
+
+
+                                                                       7
+ABU Robocon 2027 | Appendix V1.1                                                                    The Pursuit of Mustika Nusantara
+
+
+
+3.5    Side Views
+
+Rulebook reference: Section 2 (Level 1, Level 2, Stairs, Ramp).
+
+
+                                                                     Central Pillar
+
+
+
+                                                                                 800
+
+
+                                                         300         Level 2 (L2)             300                     Mustika Pillar
+             Ground Shared
+                 Area         600          Level 1 (L1)                                                        600               500
+
+
+      650        1200        650              1500                        3000                      1500        750       1000          750
+
+                                                                  11000 (Game Field)
+                                                                        6000 (L1)
+
+
+
+                              Figure 3.6 Side view along the center line. Dimensions in mm.
+
+
+                                         Transfer Area
+
+             Stairs
+                                                                                       Ramp
+
+                                                                                                                                              600
+
+
+
+
+       300            900                    1000                                        3500                                     300
+
+
+                                                                     6000 (L1)
+
+
+
+
+Figure 3.7 Side view of the stairs, Transfer Area and ramp (Level 1 platform shown behind). Dimensions in mm.
+
+
+
+                                                                                        1000 (Transfer Area)
+
+                                                     Steps
+
+
+                                                                    150
+
+
+                                                          150
+
+
+                                     150
+
+
+                      150
+
+
+
+
+                                   300               300          300
+
+
+
+
+Figure 3.8 Detail of the stairs and the Transfer Area. Each step is 300 mm (length) × 1000 mm (width) × 150
+                                                          mm (height). Dimensions in mm.
+
+
+
+
+                                                                           8
+ABU Robocon 2027 | Appendix V1.1                                                                                                 The Pursuit of Mustika Nusantara
+
+
+
+3.6   Fences and Barriers
+
+Rulebook reference: Section 2 (Fence / Barrier), Section 14 (Game Field Boundary, Center Divider
+Fence, L1 Perimeter Barrier).
+
+The Game Field Boundary surrounds the Game Field. The Center Divider separates the Red Team
+Area from the Blue Team Area; it is interrupted at the Ground Shared Area, at the Mustika Pillar area,
+at the L1 Shared Areas and at Level 2. The L1 Perimeter Barrier stands on the outer edge of Level 1
+and is open only at the two Transfer Areas. Because the barrier is 30 mm thick and stands inside the
+6000 × 6000 outline of Level 1, the floor of Level 1 is 5940 × 5940 mm; the Building Spots and the L1
+Retry Zones are placed against the inner face of the barrier.
+
+                                                                    RED TEAM AREA                     BLUE TEAM AREA
+
+
+
+
+                                                                                                                                              720 (780) 750 (1000) 750
+
+
+
+                                                      3800
+
+
+
+                                          6000 (L1)                                                                                           (3000)                     11000
+
+
+
+
+                                                      1200 (1000)
+
+
+
+
+                                                                                                                                              650 (1200) 650(780) 720
+
+
+                            Game Field Boundary                                         L1 Perimeter Barrier
+                            Center Divider (Ground Area)                                Center Divider (L1)
+
+
+
+Figure 3.9 Layout of the fences and barriers. Dimensions in mm along the center line and along the sides of
+             Level 1; values in parentheses are openings where no divider or barrier is installed.
+
+                                    (a) Game Field Boundary                                               (b) Center Divider (Ground Area)
+
+
+
+
+                                                                                  100
+                             Game Field
+                                                                                                                                    50
+
+
+
+                                                                      50                                                   30
+
+
+
+
+                                        (c) L1 Perimeter Barrier                                               (d) Center Divider (Level 1)
+
+
+
+
+                                                                30                                                         30
+
+
+
+
+                                                                           50                                                       50
+
+
+
+
+                              Level 1                                                                    Level 1
+
+
+
+
+Figure 3.10 Cross-sections of the fences and barriers (to the same scale). In (c) the outside of Level 1 is on the
+                                                                                right. Dimensions in mm.
+
+
+
+                                                                                              9
+                                                                            Appendix ー Earth＆Sky Block
+ABURobocon2027
+
+Earth Block Red/Blue 35㎝ Cube
+Purchase Here:
+https://item.taobao.com/item.htm?id=983355886264
+
+
+
+
+                                                           Red                      Blue
+
+
+
+Sky Block 20㎝ Cube
+Purchase Here:
+https://item.taobao.com/item.htm?id=1077841648410
+
+
+
+
+*Earth/Sky Block color : Original Block color
+ The color of the Sky Block differs slightly from the color of the Earth Block.
+ Please refer to the actual product for the exact color.
+

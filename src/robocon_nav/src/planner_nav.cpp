@@ -114,8 +114,10 @@ void LayeredCostmap::Build(const FieldSpec& field, Team team, RobotRole role, Fl
     auto st = field.StairsArea(team);
     MarkBox(st.x_min - rob_r, st.x_max + rob_r, st.y_min - rob_r, st.y_max + rob_r, 255);
   } else if (level == FloorLevel::LEVEL1) {
-    // L1 perimeter barrier & L2 raised block (3x3m) are obstacles on L1
+    // L1 perimeter barrier, L2 raised block (3x3m), and deleted V1.0 L1->L2 step band (x in [+-1.45,+-1.85], |y|<=0.85)
     MarkBox(-1.5 - rob_r, 1.5 + rob_r, -1.5 - rob_r, 1.5 + rob_r, 255);
+    MarkBox(-1.85, -1.45, -0.85, 0.85, 255);
+    MarkBox(1.45, 1.85, -0.85, 0.85, 255);
     // Soft penalty near edges
     MarkBox(-2.97, -2.97 + rob_r, -2.97, 2.97, 255);
     MarkBox(2.97 - rob_r, 2.97, -2.97, 2.97, 255);

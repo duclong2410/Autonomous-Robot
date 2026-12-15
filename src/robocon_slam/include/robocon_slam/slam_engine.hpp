@@ -60,6 +60,10 @@ class SlamEngine {
   // Apply onboard landmark-based (x, y) relocalization on level transitions (zero ground truth)
   void CorrectPoseXY(double x, double y) { pose_.x = x; pose_.y = y; }
 
+  // Landmark yaw fix: pose_.yaw is rebuilt from init_yaw_ + imu_rel_yaw_ each predict/ICP,
+  // so shift the IMU yaw origin; setting pose_.yaw alone is overwritten next tick.
+  void CorrectYaw(double yaw);
+
   // Predict EKF with wheel linear/angular velocity + IMU gyro Z + accelerometer pitch/roll
   void UpdateOdometryAndImu(double dt, double v_wheel, double w_wheel,
                             double gyro_z, double roll_rad, double pitch_rad,
@@ -68,7 +72,7 @@ class SlamEngine {
   // Integrate 2D LiDAR scan: correlative scan-to-submap + ICP + Bresenham grid update
   bool ProcessScan(const std::vector<float>& ranges, float angle_min, float angle_inc,
                    float range_min, float range_max, double lidar_offset_x = 0.22,
-                   bool carrying_load = false);
+                   bool carrying_load = false, double blade_mask_ext = -1.0);
 
   // Optional depth virtual scan hits for low 50-100mm barriers below LiDAR plane
   void IntegrateDepthVirtualHits(const std::vector<Eigen::Vector2d>& pts_base);

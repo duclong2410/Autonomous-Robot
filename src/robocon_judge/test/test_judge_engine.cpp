@@ -210,17 +210,118 @@ TEST(JudgeEngineTest, TouchedAtBuzzerAndL2RequireBRAndTieBreakersAndDQ) {
     EXPECT_EQ(j.Finalize().red.l1_block_points, 0);
   }
 
-  // Rule 3.5.4: L2 Sky requires BR physically on L2
+  // Rule 3.5.4 + FAQ 3m/3n/3o: (a) Earth on L2 with BR on L1 -> FAILURE (not Forced Retry)
   {
     JudgeEngine j;
     WorldSnapshot s;
     s.sim_time = 20.0;
-    s.robots.push_back(MakeRobot("red_br", Team::RED, RobotRole::BR, -1.8, -1.25, 0.6));  // still on L1!
+    s.robots.push_back(MakeRobot("red_br", Team::RED, RobotRole::BR, -1.8, -1.25, 0.6));  // on L1!
+    s.objects.push_back(MakeObj("earth_red_01", ObjectType::EARTH_RED, -1.25, -1.25, 1.075, "red_br"));
+    j.Step(s);
+    s.sim_time = 20.5;
+    s.objects[0].held_by.clear();
+    j.Step(s);
+    auto r_earth = j.Finalize();
+    EXPECT_EQ(r_earth.failure_count, 1);
+    EXPECT_EQ(r_earth.forced_retry_count, 0);
+    EXPECT_EQ(r_earth.red.l2_block_points, 0);
+  }
+
+  // Rule 3.5.4: (b) Sky on L2 with BR on L1 -> FORCED_RETRY + invalidated
+  {
+    JudgeEngine j;
+    WorldSnapshot s;
+    s.sim_time = 15.0;
+    s.robots.push_back(MakeRobot("red_br", Team::RED, RobotRole::BR, -1.1, -1.1, 0.90));  // on L2 for Earths
+    s.objects.push_back(MakeObj("earth_red_01", ObjectType::EARTH_RED, -1.25, -1.25, 1.075));
+    s.objects.push_back(MakeObj("earth_red_02", ObjectType::EARTH_RED, -1.25, -1.25, 1.425));
+    j.Step(s);
+    s.sim_time = 20.0;
+    s.robots[0] = MakeRobot("red_br", Team::RED, RobotRole::BR, -1.8, -1.25, 0.6);  // moved back to L1!
+    s.objects.push_back(MakeObj("sky_01", ObjectType::SKY_BLOCK, -1.25, -1.25, 1.700, "", false, SkyRedUp()));
+    j.Step(s);
+    EXPECT_GE(j.Finalize().forced_retry_count, 1);
+  }
+
+  // Rule 3.5.4: (c) Placing team's own BR on L2 -> full 140 L2 pts, 0 violations
+  {
+    JudgeEngine j;
+    WorldSnapshot s;
+    s.sim_time = 20.0;
+    s.robots.push_back(MakeRobot("red_br", Team::RED, RobotRole::BR, -0.9, -0.9, 0.90));
     s.objects.push_back(MakeObj("earth_red_01", ObjectType::EARTH_RED, -1.25, -1.25, 1.075));
     s.objects.push_back(MakeObj("earth_red_02", ObjectType::EARTH_RED, -1.25, -1.25, 1.425));
     s.objects.push_back(MakeObj("sky_01", ObjectType::SKY_BLOCK, -1.25, -1.25, 1.700, "", false, SkyRedUp()));
     j.Step(s);
+    auto res = j.Finalize();
+    EXPECT_EQ(res.failure_count, 0);
+    EXPECT_EQ(res.forced_retry_count, 0);
+    EXPECT_EQ(res.red.l2_block_points, 140);
+  }
+
+  // Rule 3.5.4: (d) Opponent BR on L2 does NOT validate Red Earth placement
+  {
+    JudgeEngine j;
+    WorldSnapshot s;
+    s.sim_time = 20.0;
+    s.robots.push_back(MakeRobot("blue_br", Team::BLUE, RobotRole::BR, 0.9, 0.9, 0.90));
+    s.robots.push_back(MakeRobot("red_br", Team::RED, RobotRole::BR, -1.8, -1.25, 0.6));
+    s.objects.push_back(MakeObj("earth_red_01", ObjectType::EARTH_RED, -1.25, -1.25, 1.075));
+    j.Step(s);
+    auto res = j.Finalize();
+    EXPECT_EQ(res.failure_count, 1);
+    EXPECT_EQ(res.red.l2_block_points, 0);
+  }
+
+  // FAQ 8b + Rule 5.1.4: 45-deg shifted Earth extending outside 500x500 spot -> FAILURE
+  {
+    JudgeEngine j;
+    WorldSnapshot s;
+    s.sim_time = 10.0;
+    s.robots.push_back(MakeRobot("red_br", Team::RED, RobotRole::BR, -2.0, -2.0, 0.6));
+    const Eigen::Quaterniond q45(Eigen::AngleAxisd(0.25 * M_PI, Eigen::Vector3d::UnitZ()));
+    s.objects.push_back(MakeObj("earth_red_01", ObjectType::EARTH_RED, -2.66, -2.66, 0.775, "", false, q45));
+    j.Step(s);
+    auto res = j.Finalize();
+    EXPECT_EQ(res.failure_count, 1);
+    EXPECT_EQ(res.red.l1_block_points, 0);
+  }
+
+  // FAQ 6a + C5 step warning
+  {
+    JudgeEngine j;
+    WorldSnapshot s;
+    s.sim_time = 5.0;
+    s.robots.push_back(MakeRobot("red_br", Team::RED, RobotRole::BR, -2.0, -2.0, 0.6));  // enters L1
+    j.Step(s);
+    s.sim_time = 8.0;
+    s.robots[0] = MakeRobot("red_br", Team::RED, RobotRole::BR, -1.65, 0.0, 0.70);  // deleted V1.0 step band -> C5 warn
+    j.Step(s);
+    bool has_c5 = false;
+    for (const auto& ev : j.Events()) {
+      if (ev.kind == "V11_NONEXISTENT_STEP") has_c5 = true;
+    }
+    EXPECT_TRUE(has_c5);
+
+    s.sim_time = 10.0;
+    s.robots[0] = MakeRobot("red_br", Team::RED, RobotRole::BR, -3.5, 0.5, 0.45);  // back onto Ramp after L1 -> 6.1!
+    j.Step(s);
     EXPECT_GE(j.Finalize().forced_retry_count, 1);
+  }
+
+  // Elevated/held lowering Earth >2.5cm above floor does not prematurely trigger FAQ 8b FAILURE; landing flat scores
+  {
+    JudgeEngine j;
+    WorldSnapshot s;
+    s.sim_time = 10.0;
+    s.robots.push_back(MakeRobot("red_br", Team::RED, RobotRole::BR, -2.0, -2.7, 0.6));
+    const Eigen::Quaterniond q_tilt(Eigen::AngleAxisd(0.12, Eigen::Vector3d::UnitX()));
+    s.objects.push_back(MakeObj("earth_red_01", ObjectType::EARTH_RED, -2.7, -2.7, 0.99, "red_br", false, q_tilt));
+    j.Step(s);
+    s.sim_time = 10.5;
+    s.objects[0] = MakeObj("earth_red_01", ObjectType::EARTH_RED, -2.7, -2.7, 0.99, "", false, q_tilt);
+    j.Step(s);
+    EXPECT_EQ(j.Finalize().failure_count, 0);
   }
 
   // Rule 7: Disqualification zeros score

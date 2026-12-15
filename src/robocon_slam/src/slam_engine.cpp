@@ -167,6 +167,12 @@ void SlamEngine::SetWheelAxleOffset(double offset_x_m) {
   wheel_axle_offset_x_ = offset_x_m;
 }
 
+void SlamEngine::CorrectYaw(double yaw) {
+  const double d = NormalizeAngle(yaw - pose_.yaw);
+  init_yaw_ = NormalizeAngle(init_yaw_ + d);
+  pose_.yaw = NormalizeAngle(pose_.yaw + d);
+}
+
 void SlamEngine::UpdateOdometryAndImu(double dt, double v_wheel, double w_wheel,
                                       double gyro_z, double roll_rad, double pitch_rad,
                                       double front_leg_pos, double rear_leg_pos) {
@@ -413,7 +419,8 @@ Pose2D SlamEngine::RefineIcp(const OccupancyLayer& grid, const Pose2D& init_pose
 }
 
 bool SlamEngine::ProcessScan(const std::vector<float>& ranges, float angle_min, float angle_inc,
-                             float range_min, float range_max, double lidar_offset_x, bool carrying_load) {
+                             float range_min, float range_max, double lidar_offset_x,
+                             bool carrying_load, double blade_mask_ext) {
   if (!IsUpdatingMap() || ranges.empty()) return false;
 
   std::vector<Eigen::Vector2d> pts_all, pts_hit;
@@ -424,11 +431,13 @@ bool SlamEngine::ProcessScan(const std::vector<float>& ranges, float angle_min, 
   for (size_t i = 0; i < ranges.size(); ++i) {
     float r = ranges[i];
     double ang = static_cast<double>(angle_min) + static_cast<double>(i) * static_cast<double>(angle_inc);
-    // Filter self-occlusion by rear mast (|ang| > 2.45 rad) or carried load box directly in front
+    // Filter self-occlusion by rear mast (|ang| > 2.45 rad) or carried load / tall TR blades in front
     if (std::abs(ang) > 2.45) continue;
     const double lx = lidar_offset_x + r * std::cos(ang);
     const double ly = r * std::sin(ang);
-    if (carrying_load && lx > 0.02 && lx < 0.75 && std::abs(ly) < 0.28) continue;
+    const bool blade = (blade_mask_ext >= 0.0) &&
+                       (lx > 0.18 && lx < 0.42 + blade_mask_ext && std::abs(ly) > 0.15 && std::abs(ly) < 0.27);
+    if ((carrying_load && lx > 0.02 && lx < 0.75 && std::abs(ly) < 0.28) || blade) continue;
 
     bool hit = std::isfinite(r) && r >= std::max(0.10f, range_min) && r <= std::min(10.0f, range_max);
     double r_use = hit ? static_cast<double>(r) : 8.0;

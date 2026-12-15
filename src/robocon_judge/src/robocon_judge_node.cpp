@@ -63,6 +63,7 @@ int main(int argc, char** argv) {
   double sim_time = 0.0;
   std::map<std::string, robocon::Pose3D> latest_poses;
   std::map<std::string, robocon::Pose3D> prev_poses;
+  std::map<std::string, double> obj_rest_since;
   double prev_pose_time = 0.0;
   uint64_t step_count = 0;
 
@@ -90,10 +91,23 @@ int main(int argc, char** argv) {
       robocon::WorldSnapshot snap;
       snap.sim_time = t;
 
+      std::map<std::string, std::map<std::string, robocon::Pose3D>> robot_links;
       for (int i = 0; i < msg.pose_size(); ++i) {
         const auto& p = msg.pose(i);
         const std::string& n = p.name();
-        if (n.find("::") != std::string::npos) continue;  // top-level models here
+        const size_t sep = n.find("::");
+        if (sep != std::string::npos) {
+          const std::string m = n.substr(0, sep);
+          const std::string lnk = n.substr(sep + 2);
+          if (IsRobotModelName(m)) {
+            robocon::Pose3D lp;
+            lp.pos = Eigen::Vector3d(p.position().x(), p.position().y(), p.position().z());
+            lp.quat = Eigen::Quaterniond(p.orientation().w(), p.orientation().x(),
+                                         p.orientation().y(), p.orientation().z()).normalized();
+            robot_links[m][lnk] = lp;
+          }
+          continue;
+        }
 
         robocon::Pose3D p3;
         p3.pos = Eigen::Vector3d(p.position().x(), p.position().y(), p.position().z());
@@ -110,14 +124,35 @@ int main(int argc, char** argv) {
           rs.quat = p3.quat;
           rs.touching_ground = (p3.pos.z() < 0.15);
           rs.on_ramp_or_retry = (p3.pos.z() < 0.62);
-          rs.all_wheels_on_l2 = (p3.pos.z() >= 0.88 && field.L2Platform().contains(p3.pos.x(), p3.pos.y(), -0.22));
+          bool on_l2 = (p3.pos.z() >= 0.88 && field.L2Platform().contains(p3.pos.x(), p3.pos.y(), -0.18));
+          if (on_l2 && rs.role == robocon::RobotRole::BR && robot_links.count(n)) {
+            for (const auto& wn : {"left_wheel", "right_wheel"}) {
+              auto it = robot_links[n].find(wn);
+              if (it != robot_links[n].end()) {
+                if (!field.L2Platform().contains(it->second.pos.x(), it->second.pos.y()) || it->second.pos.z() < 0.86) {
+                  on_l2 = false;
+                }
+              }
+            }
+          }
+          rs.all_wheels_on_l2 = on_l2;
           double yaw = p3.yaw();
           double c = std::cos(yaw), s = std::sin(yaw);
-          const double hx = (rs.role == robocon::RobotRole::TR) ? 0.27 : 0.28;
+          const double x_min = (rs.role == robocon::RobotRole::TR) ? -0.27 : -0.26;
+          const double x_max = (rs.role == robocon::RobotRole::TR) ? 0.27 : 0.30;
           const double hy = 0.25;
-          for (auto corner : std::vector<Eigen::Vector2d>{{hx, hy}, {hx, -hy}, {-hx, hy}, {-hx, -hy}}) {
+          for (auto corner : std::vector<Eigen::Vector2d>{{x_max, hy}, {x_max, -hy}, {x_min, hy}, {x_min, -hy}}) {
             rs.footprint_xy.emplace_back(p3.pos.x() + c * corner.x() - s * corner.y(),
                                          p3.pos.y() + s * corner.x() + c * corner.y());
+          }
+          if (robot_links.count(n)) {
+            for (const auto& jn : {"left_jaw", "right_jaw", "left_upper_jaw", "right_upper_jaw"}) {
+              auto it = robot_links[n].find(jn);
+              if (it != robot_links[n].end()) {
+                const Eigen::Vector3d tip = it->second.pos + it->second.quat * Eigen::Vector3d(0.10, 0.0, 0.0);
+                rs.footprint_xy.emplace_back(tip.x(), tip.y());
+              }
+            }
           }
           snap.robots.push_back(rs);
         } else if (IsGameObjectName(n)) {
@@ -138,15 +173,59 @@ int main(int argc, char** argv) {
         }
       }
 
-      // Associate held objects if lifted above floor and inside a robot's gripper envelope (physical proximity + elevation)
+      // Associate held objects excluding stationary objects resting on a physical support for >= 0.3s (FAQ 3e/3f)
+      auto half_h_of = [&](const robocon::ObjectSnapshot& obj) {
+        return (obj.type == robocon::ObjectType::EARTH_RED || obj.type == robocon::ObjectType::EARTH_BLUE)
+                   ? 0.5 * field.earth_size
+                   : ((obj.type == robocon::ObjectType::SKY_BLOCK) ? 0.5 * field.sky_size : field.mustika_radius);
+      };
       for (auto& o : snap.objects) {
-        double floor_z = field.FloorHeightAt(o.pos.x(), o.pos.y());
-        double half_h = (o.type == robocon::ObjectType::EARTH_RED || o.type == robocon::ObjectType::EARTH_BLUE)
-                            ? 0.5 * field.earth_size
-                            : ((o.type == robocon::ObjectType::SKY_BLOCK) ? 0.5 * field.sky_size : field.mustika_radius);
+        const double floor_z = field.FloorHeightAt(o.pos.x(), o.pos.y());
+        const double half_h = half_h_of(o);
+        bool on_support = (floor_z < 0.05 && std::abs(o.pos.z() - half_h) < 0.025) ||
+                          ((field.TransferArea(robocon::Team::RED).contains(o.pos.x(), o.pos.y(), 0.02) ||
+                            field.TransferArea(robocon::Team::BLUE).contains(o.pos.x(), o.pos.y(), 0.02)) &&
+                           std::abs(o.pos.z() - (field.l1_z + half_h)) < 0.025);
+        if (!on_support) {
+          if (auto sp = field.FindBuildingSpot(o.pos.x(), o.pos.y(), o.pos.z(), 0.16)) {
+            const double z_rel = o.pos.z() - sp->center.z();
+            if (std::abs(z_rel - half_h) < 0.025 ||
+                std::abs(z_rel - (field.earth_size + half_h)) < 0.025 ||
+                std::abs(z_rel - (2.0 * field.earth_size + half_h)) < 0.025) {
+              on_support = true;
+            }
+          }
+        }
+        if (!on_support) {
+          for (const auto& other : snap.objects) {
+            if (other.id == o.id) continue;
+            if ((o.pos.head<2>() - other.pos.head<2>()).norm() < 0.25 &&
+                std::abs(o.pos.z() - (other.pos.z() + half_h_of(other) + half_h)) < 0.025) {
+              on_support = true;
+              break;
+            }
+          }
+        }
+        bool settled_on_support = false;
+        if (on_support && o.lin_vel.norm() < 0.025) {
+          if (!obj_rest_since.count(o.id)) obj_rest_since[o.id] = t;
+          if ((t - obj_rest_since[o.id]) >= 0.30) settled_on_support = true;
+        } else {
+          obj_rest_since.erase(o.id);
+        }
+        if (settled_on_support) continue;
         for (auto& r : snap.robots) {
           double d_xy = (o.pos.head<2>() - r.pos.head<2>()).norm();
-          if (d_xy < 0.52 && o.pos.z() > floor_z + half_h + 0.03) {
+          double d_jaw = 1e9;
+          if (robot_links.count(r.name)) {
+            for (const auto& jn : {"left_jaw", "right_jaw", "left_upper_jaw", "right_upper_jaw"}) {
+              auto it = robot_links[r.name].find(jn);
+              if (it != robot_links[r.name].end()) {
+                d_jaw = std::min(d_jaw, (o.pos.head<2>() - it->second.pos.head<2>()).norm());
+              }
+            }
+          }
+          if ((d_xy < 0.52 || d_jaw < 0.28) && o.pos.z() > floor_z + half_h + 0.03) {
             o.held_by = r.name;
             if (o.type == robocon::ObjectType::MUSTIKA) r.carrying_mustika = true;
             else r.carrying_ids.push_back(o.id);

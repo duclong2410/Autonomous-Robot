@@ -135,7 +135,7 @@
     </link>
     <joint name="lift_joint" type="prismatic">
       <parent>base_link</parent><child>lift_link</child>
-      <axis><xyz>0 0 1</xyz><limit><lower>-0.03</lower><upper>0.70</upper><effort>250</effort><velocity>0.6</velocity></limit></axis>
+      <axis><xyz>0 0 1</xyz><limit><lower>-0.03</lower><upper>0.60</upper><effort>250</effort><velocity>0.6</velocity></limit></axis>
     </joint>
 
     <!-- Camera on top of lift_link with tilt -->
@@ -194,17 +194,17 @@
 
     <!-- Parallel gripper jaws (narrow 14mm blade fits 40mm Storage column gaps cleanly) -->
     <link name="left_jaw">
-      <pose>0.30 0.192 0.13 0 0 0</pose>
-      <inertial><mass>0.60000</mass><inertia><ixx>0.00099</ixx><iyy>0.00226</iyy><izz>0.00129</izz></inertia></inertial>
+      <pose>0.30 0.192 0.14 0 0 0</pose>
+      <inertial><mass>0.35000</mass><inertia><ixx>0.00075</ixx><iyy>0.00149</iyy><izz>0.00075</izz></inertia></inertial>
       <collision name="col">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
         <surface>
           <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
           <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
         </surface>
       </collision>
       <visual name="vis">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
         <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
       </visual>
       <sensor name="left_jaw_contact" type="contact">
@@ -217,17 +217,17 @@
     </joint>
 
     <link name="right_jaw">
-      <pose>0.30 -0.192 0.13 0 0 0</pose>
-      <inertial><mass>0.60000</mass><inertia><ixx>0.00099</ixx><iyy>0.00226</iyy><izz>0.00129</izz></inertia></inertial>
+      <pose>0.30 -0.192 0.14 0 0 0</pose>
+      <inertial><mass>0.35000</mass><inertia><ixx>0.00075</ixx><iyy>0.00149</iyy><izz>0.00075</izz></inertia></inertial>
       <collision name="col">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
         <surface>
           <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
           <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
         </surface>
       </collision>
       <visual name="vis">
-        <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
         <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
       </visual>
       <sensor name="right_jaw_contact" type="contact">
@@ -236,6 +236,47 @@
     </link>
     <joint name="right_jaw_joint" type="prismatic">
       <parent>wrist_link</parent><child>right_jaw</child>
+      <axis><xyz>0 1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
+    </joint>
+
+    <!-- Independent upper compliant jaw fingers clamping top stacked Earth block at its COM (z=0.50 -> +0.525 at pick) -->
+    <link name="left_upper_jaw">
+      <pose>0.30 0.192 0.50 0 0 0</pose>
+      <inertial><mass>0.25000</mass><inertia><ixx>0.00054</ixx><iyy>0.00107</iyy><izz>0.00054</izz></inertia></inertial>
+      <collision name="col">
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
+        <surface>
+          <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
+          <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
+        </surface>
+      </collision>
+      <visual name="vis">
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
+        <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="left_upper_jaw_joint" type="prismatic">
+      <parent>wrist_link</parent><child>left_upper_jaw</child>
+      <axis><xyz>0 -1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
+    </joint>
+
+    <link name="right_upper_jaw">
+      <pose>0.30 -0.192 0.50 0 0 0</pose>
+      <inertial><mass>0.25000</mass><inertia><ixx>0.00054</ixx><iyy>0.00107</iyy><izz>0.00054</izz></inertia></inertial>
+      <collision name="col">
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
+        <surface>
+          <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
+          <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
+        </surface>
+      </collision>
+      <visual name="vis">
+        <geometry><box><size>0.16 0.014 0.16</size></box></geometry>
+        <material><ambient>0.85 0.65 0.15 1</ambient><diffuse>0.85 0.65 0.15 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="right_upper_jaw_joint" type="prismatic">
+      <parent>wrist_link</parent><child>right_upper_jaw</child>
       <axis><xyz>0 1 0</xyz><limit><lower>-0.045</lower><upper>0.18</upper><effort>300</effort><velocity>0.5</velocity></limit></axis>
     </joint>
 
@@ -268,13 +309,19 @@
       <joint_name>wrist_roll_joint</joint_name><topic>/red/tr/wrist_roll/cmd_pos</topic><p_gain>25</p_gain><i_gain>2</i_gain><d_gain>0.5</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>cam_tilt_joint</joint_name><topic>/red/tr/cam_tilt/cmd_pos</topic><p_gain>15</p_gain><i_gain>1</i_gain><d_gain>3</d_gain>
+      <joint_name>cam_tilt_joint</joint_name><topic>/red/tr/cam_tilt/cmd_pos</topic><p_gain>0.40</p_gain><i_gain>0.02</i_gain><d_gain>0.015</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>left_jaw_joint</joint_name><topic>/red/tr/left_jaw/cmd_pos</topic><p_gain>1200</p_gain><i_gain>100</i_gain><d_gain>25</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>right_jaw_joint</joint_name><topic>/red/tr/right_jaw/cmd_pos</topic><p_gain>1200</p_gain><i_gain>100</i_gain><d_gain>25</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>left_upper_jaw_joint</joint_name><topic>/red/tr/left_jaw/cmd_pos</topic><p_gain>500</p_gain><i_gain>40</i_gain><d_gain>14</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>right_upper_jaw_joint</joint_name><topic>/red/tr/right_jaw/cmd_pos</topic><p_gain>500</p_gain><i_gain>40</i_gain><d_gain>14</d_gain>
     </plugin>
   </model>
 </sdf>

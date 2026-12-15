@@ -1,0 +1,589 @@
+Release history
+ #      Released Date        Summary
+ 1.0    December 2026        Initial release (questions received 31 October – 20 November 2026).
+
+
+About this FAQ
+Questions whose answer is stated directly in the Rulebook or the Appendix are not included.
+Entries are grouped by Rulebook section. Item “3 a” is the first entry under Section 3.
+
+Contents
+              Section        Title
+              1              Game Field and Object
+              3              Game Outline
+              4              Game Procedure
+              5              Retry
+              6              Violation
+              8              Scoring
+              11             Robot
+
+
+
+
+                   ABU Robocon 2027 – FAQ Version 1.0 – based on Rulebook V1.1
+Section 1. Game Field and Object
+ Item   Rule         Question                             Reply
+ 1a     1, 14        The Storage Area and the             Figure 1 is correct. The Storage Area has the
+                     Ground Area have the same            same color as the Start/Retry Zone (Red: 223-
+                     color in Section 14, but different   34-34, Blue: 50-0-255).
+                     colors in Figure 1. Which is
+                     correct?
+ 1b     1            Are the boundaries between the       Yes. The boundaries between areas on the floor
+                     Shared Areas and the exclusive       are painted. The fences and barriers are
+                     areas painted on the floor?          described in the Appendix (Section 3.6).
+ 1c     2, 13.6,     What is the distance between         Appendix V1.1, Figure 3.3: the L1 Retry Zone
+        Appendix     the L1 Retry Zone and the            (700 mm x 700 mm) lies against the inner face
+        3.3          nearest Building Spot?               of the L1 Perimeter Barrier. Its edge toward the
+                                                          center line is 1500 mm from the center line. The
+                                                          corner Building Spot (500 mm x 500 mm) lies
+                                                          against the inner face of the barrier at the
+                                                          corner. The gap between the corner Building
+                                                          Spot and the L1 Retry Zone is therefore about
+                                                          270 mm.
+ 1d     2, 13.6,     Where exactly are the stairs,        Appendix V1.1, Figures 3.1 and 3.3: the stairs
+        Appendix     measured from the Game Field         are 1000 mm wide and lie against the L1 Side
+        3.3          Boundary?                            Wall, next to the Transfer Area. Their outer end
+                                                          is 300 mm from the line of the end of Level 1,
+                                                          which is 2800 mm from the inner face of the
+                                                          Game Field Boundary at that end, and their
+                                                          outer side is 1500 mm from the inner face of the
+                                                          Game Field Boundary along the side. Each step
+                                                          is 300 mm x 1000 mm x 150 mm.
+
+
+Section 3. Game Outline
+
+Section 3.2 Operating Areas
+ Item   Rule         Question                             Reply
+ 3a     3.2.1        Rule 3.2.1 does not mention the      Yes, that is correct.
+                     ramp or stairs as part of TR's
+                     operating area. Is it correct to
+                     understand that the ramp and
+                     stairs are also included in TR's
+                     operating area?
+
+ 3b     3.2.2        At the start of a match, or when     Yes. BR may enter the Ground Area, ramp, and
+                     restarting from the Start/Retry      stairs, including the airspace above them, only
+                     Zone after a retry (including a      until BR is entirely within the Transfer Area or
+                     Forced Retry), may BR enter          L1, including its airspace.
+                     the Ground Area, ramp, and           However, BR may not enter the Storage Area or
+                     stairs, including the airspace       the Ground Shared Area (including the area
+                     above them?                          around the Mustika Pillar), including the airspace
+                                                          above these areas.
+                                                          If any part of BR enters any of these areas,
+                                                          including the airspace above them, it constitutes
+                                                          a violation, and a Forced Retry will be declared
+                                                          for BR.
+                                                          BR may touch objects in the Transfer Area only
+                                                          after it has, at least once, been entirely within
+                                                          the Transfer Area or L1, including the airspace
+                                                          above it. This also applies after a restart from a
+                                                          Start/Retry Zone.
+
+
+
+
+                   ABU Robocon 2027 – FAQ Version 1.0 – based on Rulebook V1.1
+Section 3.4 Handling of Game Objects
+Item   Rule            Question                                Reply
+3c     3.4             May a team's robot touch or             A team's robot may touch an Earth Block of the
+                       hold an Earth Block of the              opposing team, but it may not touch an Earth
+                       opposing team?                          Block held by the opposing team's robot.
+                                                               A team's robot may not hold an Earth Block of
+                                                               the opposing team. If it does, a Forced Retry will
+                                                               be declared for that robot, and the Earth Block
+                                                               will be returned to its original position by the
+                                                               referees or competition assistants when it is safe
+                                                               to do so.
+                                                               If the contact clearly interferes with the opposing
+                                                               team's activities, it constitutes a violation of Rule
+                                                               6.5.
+3d     3.4             May a team's robot touch a              No. If a team's robot touches a game object held
+                       game object held by the                 by the opposing team's robot, a Forced Retry
+                       opposing team's robot?                  will be declared for the robot that made contact.
+                                                               However, if the opposing team's robot causes a
+                                                               game object it is holding to touch the team's
+                                                               robot, a Forced Retry will be declared for the
+                                                               opposing team's robot.
+                                                               Contact between game objects held by robots
+                                                               from opposing teams does not constitute a
+                                                               violation.
+3e     3.4.3, 3.4.4    Under what conditions is a              A block is considered properly carried only when
+                       block considered to be properly         it is held by TR or BR.
+                       carried by TR or BR?                    A block is held when it touches only the robot.
+                                                               Blocks that touch each other, stacked or side by
+                                                               side, are all held if at least one of them touches
+                                                               the robot and none of them touches the Game
+                                                               Field.
+3f     3.4.3,          Is a block 'held' if (a) it is caught   A block is held when it touches only the robot.
+       3.4.4,          on a part of the robot other than       Blocks that touch each other, stacked or side by
+       4.4.2, 6.4      its carrying mechanism, or (b) it       side, are all held if at least one of them touches
+                       is kept in place only by the            the robot and none of them touches the Game
+                       robot's body?                           Field. So in both (a) and (b) the objects are held
+                                                               and count toward the carrying limit.
+3g     3.4.5, 4.4,     How may TR place objects on             The ramp and the stairs are not part of the
+       6.1.1           the Transfer Area? May it stand         Ground Area. TR may place an object on the
+                       on the ramp or the stairs, hook         Transfer Area, or hand it to BR, only while it is
+                       onto the Transfer Area or the           on the ramp, the stairs and/or the Transfer Area
+                       L1 Side Wall, or release an             and does not touch the Ground Area floor (Rule
+                       object while jumping?                   3.4.5). TR may not place objects in the Transfer
+                                                               Area or hand them directly to BR while
+                                                               suspended by hooks attached to the floor
+                                                               surfaces of the ramp, stairs, or Transfer Area or
+                                                               to the L1 Side Wall, or supported by suction
+                                                               against their side walls.
+                                                               TR may not release an object while airborne. It
+                                                               does not have to be entirely on the Transfer
+                                                               Area floor, but no part of it may cross into Level
+                                                               1 beyond the Transfer Area (Rule 6.1.1).
+3h     3.4.5           When handing over the                   TR may release the Mustika only when BR
+                       Mustika, must there be a                supports it. There must be a moment when TR
+                       moment when both TR and BR              and BR touch the Mustika at the same time. TR
+                       hold it?                                may not drop or throw it into BR (Rule 3.4.5).
+
+
+
+
+                     ABU Robocon 2027 – FAQ Version 1.0 – based on Rulebook V1.1
+Item   Rule            Question                              Reply
+3i     3.4.5,          May robots throw or launch            No. Game objects must not be thrown or
+       4.4.3, 6.2,     game objects?                         launched. They must be placed or handed over.
+       8.1
+3j     3.4.5,          Is a transfer valid if one robot is   Yes, provided TR is on the ramp, the stairs
+       4.4.3, 8.1      outside the Transfer Area, but        and/or the Transfer Area and does not touch the
+                       the parts in contact with the         Ground Area floor (see 3 g).
+                       block and the block are inside
+                       it?
+
+
+
+
+Section 3.5 Tower Construction and Interaction
+Item   Rule            Question                              Reply
+3k     3.5.4           May BR place two blocks at the        Yes. BR may place two blocks at the same time,
+                       same time, for instance two           provided the order Earth Block, Earth Block, Sky
+                       stacked Earth Blocks?                 Block is kept and the carrying limit is respected.
+                                                             Each block is scored for its layer.
+3l     3.5.4           What does 'physically present         BR is physically present on Level 2 when all
+                       on Level 2' (Rule 3.5.4) mean?        parts of BR in contact with the Game Field touch
+                                                             the floor of Level 2 and touch neither Level 1 nor
+                                                             a side wall. Parts of BR may extend into the
+                                                             airspace above its own L1 area.
+                                                              A BR that hangs from the edge of Level 2, lifts
+                                                             itself off Level 1 by hooking onto Level 2, or is in
+                                                             the process of jumping is not considered
+                                                             physically present on Level 2. This applies both
+                                                             to placing blocks and to flipping a Sky Block on
+                                                             a tower in the L2 Shared Area.
+3m     3.5.4           What if BR places a block while       If BR is not 'physically present on Level 2' and
+                       it is not 'physically present on      places a Sky Block, a Forced Retry will be
+                       Level 2'?                             declared for BR. The Sky Block will become
+                                                             invalid. If BR places an Earth Block under the
+                                                             same conditions, a Failure will be declared. Any
+                                                             invalid blocks will be removed from the Game
+                                                             Field by the referees or competition assistants
+                                                             when it is safe to do so.
+3n     3.5.4           Does Rule 3.5.4 also apply            Yes.
+                       when placing an Earth Block in
+                       L2?
+
+3o     3.5.4           May BR place an Earth Block           No. BR must be physically present on Level 2 to
+                       on a Building Spot in the L2          place any block on a Building Spot in the L2
+                       Shared Area while it is on Level      Shared Area.
+                       1?
+3p     3.5.5, 5.1.4    May a team reposition its own         Under Rule 3.5.5, a robot may lift its own Earth
+                       Earth Blocks, including onto          Blocks from a Building Spot if no Sky Block or
+                       another Building Spot or back         opponent's Earth Block is resting on them. It
+                       to the Transfer Area?                 may place them again on the same or another
+                                                             Building Spot in the correct order. A team may
+                                                             not lift a Sky Block whose top surface shows its
+                                                             own color. Lifted blocks count toward the
+                                                             carrying limit (BR: two). A lifted Earth Block that
+                                                             touches the floor outside the permitted areas is
+                                                             a Failure (Rule 5.1.4). BR may also put them on
+                                                             the floor of the Transfer Area, without additional
+                                                             transfer points.
+
+
+
+
+                     ABU Robocon 2027 – FAQ Version 1.0 – based on Rulebook V1.1
+ Item   Rule           Question                               Reply
+ 3q     3.5.5,         Is a Sky Block or an Earth             Yes. A block that is not square with the Building
+        3.5.6, 3.5.8   Block that is not square with the      Spot is correctly placed if it rests flat. A bottom
+                       Building Spot correctly placed?        Earth Block must also be entirely inside the
+                       May the opponent turn and flip         Building Spot (see 8 b). The opponent's BR may
+                       the Sky Block?                         lift a Sky Block to flip it (it may be rotated during
+                                                              the flip) and must place it back on the same
+                                                              tower (Rule 3.5.8).
+
+ 3r     3.5.8,         What happens at the end of the         Rules 4.6.3 and 8.6.1 apply to objects touched
+        4.6.3, 8.6.1   match to an object that a robot        by the robot of the team that would score them.
+                       is touching, or to a flip that is      A robot that touches an opponent's scoring
+                       not finished?                          object at the end of the match does not cancel
+                                                              the opponent's points. An unfinished flip does
+                                                              not change the score. The points stay with the
+                                                              team whose color last faced upward (Rule
+                                                              3.5.8).
+ 3s     3.5.8          Rule 3.5.8: may BR (1) move a          (1) Yes, moving the Sky Block into BR's body to
+                       lifted Sky Block into its body to      rotate it is part of the flip.
+                       rotate it, or (2) hold it inside its    (2) No. A Sky Block may be lifted from a tower
+                       body to keep it from the               only to flip it and must be placed back on the
+                       opponent?                              same tower (Rule 3.5.8). A team may not lift a
+                                                              Sky Block whose top surface shows its own
+                                                              color.
+
+
+
+
+Section 3.6 Sanctuary Mandate and Mustika
+ Item   Rule           Question                               Reply
+ 3t     3.6.6, 3.6.8   What does 'when it is safe to do       'When it is safe to do so' means when a referee
+                       so' mean for refilling the             or competition assistant can approach the
+                       Mustika Pillar?                        Mustika Pillar without risk. The next Mustika is
+                                                              placed when no robot is inside the Ground
+                                                              Shared Area around the pillar (1000 mm x 1000
+                                                              mm). There is no fixed waiting time. A TR may
+                                                              enter that area only after its team has fulfilled
+                                                              the Sanctuary Mandate and while its team is not
+                                                              holding a Mustika. If a robot enters this area
+                                                              without meeting the above conditions, a Forced
+                                                              Retry will be declared for that robot.
+ 3u     3.6.7, 3.6.8   What happens to a Mustika that         Once a Mustika is enshrined, any other Mustika
+                       becomes invalid because the            becomes invalid (Rule 3.6.8). An invalid Mustika
+                       opponent has enshrined theirs?         is treated like any other Mustika. The robot
+                       May the robot drop it, or carry        holding it may not carry any block (Rule 3.6.7),
+                       blocks with it?                        and if it drops the Mustika, a Forced Retry is
+                                                              declared. To get rid of it, the team can request a
+                                                              retry and the team members hand the Mustika to
+                                                              the referee or competition assistant.
+
+
+Section 4. Game Procedure
+ Item   Rule           Question                               Reply
+
+
+
+
+                   ABU Robocon 2027 – FAQ Version 1.0 – based on Rulebook V1.1
+ Item    Rule            Question                            Reply
+ 4a      4.1.3           How are the 20 Earth Blocks         The competition assistants will place the 20
+                         placed in the Storage Area at       Earth Blocks in the Storage Area before the
+                         the start?                          setup time (2 x 5 columns, two high). During the
+                                                             setup, teams may rearrange them. All 20 blocks
+                                                             must be completely inside the Storage Area and
+                                                             no column may be more than two blocks high
+                                                             (Rule 4.1.3). Blocks that do not conform at the
+                                                             end of the setup are corrected by the
+                                                             competition assistants before the start signal.
+                                                             Blocks may be stacked in an offset pattern, as
+                                                             long as no stack is more than two blocks high.
+ 4b      4.3.3, 6.1      May a robot extend over the         Yes, extending over the Game Field Boundary in
+                         Game Field Boundary in the          the air is not a violation, as long as the robot
+                         air?                                does not touch anything outside the Game Field.
+                                                             However, if the referees determine that the robot
+                                                             is interfering with the opposing team's activities
+                                                             or posing a safety risk, or if the robot or any
+                                                             game object held by the robot comes into
+                                                             contact with anything outside the Game Field or
+                                                             with any person, it will be considered a violation,
+                                                             and a Forced Retry will be declared for the robot
+                                                             involved.
+                                                             In such cases, any game object that came into
+                                                             contact will be invalidated.
+ 4c      4.4             When a block is handed directly     A block held by both TR and BR is counted
+                         from TR to BR, which robot's        toward TR's carrying limit, not BR's. Once TR
+                         carrying limit does the block       releases the block and only BR is holding it, the
+                         count toward while both TR and      block is counted toward BR's carrying limit.
+                         BR are holding it?
+
+
+
+Section 5. Retry
+ Item    Rule            Question                            Reply
+ 5a      4.1.2,          When a robot restarts after a       The robot does not need to be completely inside
+         5.3.1,          retry, must it and the blocks it    the zone, including the airspace above it.
+         5.3.2, 11.5     holds fit within the Retry Zone?    When restarting after a retry or Forced Retry, all
+                                                             parts of the robot in contact with the floor must
+                                                             be within the Start/Retry Zone (or the L1 Retry
+                                                             Zone in the case of BR).
+                                                             For BR restarting from the L1 Retry Zone, it is
+                                                             not a violation for part of BR to enter the
+                                                             airspace above the Ground Area, but only until
+                                                             all parts of BR in contact with the floor have
+                                                             completely left the L1 Retry Zone.
+ 5b      5.1.3, 6.2      Does a Mustika being carried        Yes. As at any retry, the Mustika is removed
+                         by a robot become invalid when      from the Game Field and the Mustika Pillar is
+                         a Forced Retry is called?           refilled (Rules 5.1.3, 6.2).
+ 5c      5.1.4           During the match, may TR            Yes. The two-block limit applies to the setup.
+                         move Earth Blocks within the        During the match TR may lift and place Earth
+                         Storage Area so that a stack        Blocks within its Storage Area, including making
+                         becomes three blocks high?          stacks higher than two blocks. A block that
+                                                             touches the floor outside the Storage Area is a
+                                                             Failure (Rule 5.1.4).
+ 5d      5.3.1           After a retry, must a robot         No. Each robot may use either of the team's two
+                         return to the Start/Retry Zone it   Start/Retry Zones, as long as the zone is not
+                         started from?                       occupied by the other robot. BR may also use
+                                                             the L1 Retry Zone once it has completely
+                                                             entered Level 1 (Rule 5.3.1).
+
+
+
+
+                       ABU Robocon 2027 – FAQ Version 1.0 – based on Rulebook V1.1
+ Item    Rule          Question                            Reply
+ 5e      5.3.2         At a retry, may the robot keep      Yes. Under Rule 5.3.2 the team may choose
+                       the blocks it is holding? What      whether the robot keeps the blocks it was
+                       happens to blocks it does not       holding at the time of the retry, within the
+                       keep, and to blocks already         carrying limit. This also applies to a Forced
+                       placed?                             Retry, except for blocks that have become
+                                                           invalid. A block that the robot does not keep at
+                                                           the restart, Earth Block or Sky Block, becomes
+                                                           invalid. During the retry, team members may
+                                                           secure the blocks that the robot keeps. Objects
+                                                           already correctly placed on a Building Spot or on
+                                                           the floor of the Transfer Area, and not touched
+                                                           by the robot at the time of the retry, remain in
+                                                           place (Rule 5.3.2).
+
+
+Section 6. Violation
+ Item    Rule          Question                            Reply
+ 6a      6.1           After BR has completely             Yes. Under Rules 4.3.2 and 4.3.3, it is a
+                       entered the Transfer Area or        violation if any part of BR enters the airspace
+                       L1, including the airspace          above the Ground Area, ramp, or stairs under
+                       above them, is it a violation if    the conditions described in the question (except
+                       any part of BR subsequently         when restarting from the L1 Retry Zone).
+                       enters the airspace above the       However, objects held by BR entering the
+                       Ground Area, ramp, or stairs?       airspace above the Ground Area do not, by
+                                                           themselves, constitute a violation.
+ 6b      6.1.2         If BR is entirely within L2, and    Yes.
+                       then part of BR enters the
+                       airspace above the opposing
+                       team's L1, is this considered a
+                       violation of Rule 6.1.2?
+ 6c      6.3           If a Sky Block is placed on top     The upper Sky Block is out of sequence: a
+                       of a Complete Tower, does the       Forced Retry is declared for the robot that
+                       Sky Block of the tower keep its     placed it and it becomes invalid (Rule 6.3). The
+                       points? Does it matter which        Sky Block in the third layer keeps its points. The
+                       team placed the extra Sky           answer is the same whichever team placed the
+                       Block?                              upper Sky Block.
+
+
+Section 6.5 Blocking and Interference (Shared Areas)
+ Item    Rule          Question                            Reply
+ 6d      6.5           Is there any rule giving priority   No. The TRs of both teams may enter the area
+                       to the team whose TR enters         at the same time (for the area around the
+                       first in the Ground Shared Area     Mustika Pillar, provided that the team has
+                       or the area around the Mustika      fulfilled the Sanctuary Mandate and is not
+                       Pillar?                             holding a Mustika). However, if a TR touches a
+                                                           game object held by the opposing team's TR, a
+                                                           Forced Retry will be declared for that TR (see 3
+                                                           d). In addition, if the contact clearly interferes
+                                                           with the opposing team's activities, it constitutes
+                                                           a violation of Rule 6.5.
+
+
+
+
+                   ABU Robocon 2027 – FAQ Version 1.0 – based on Rulebook V1.1
+ Item   Rule        Question                          Reply
+ 6e     6.5         Are there any priority rules in   The following rules apply.
+                    the L1 Shared Area or L2, such    Priority is established for the entire L1 Shared
+                    as giving priority to the team    Area and for each Building Spot in L2.
+                    whose BR enters first?            Priority is given to the team whose BR, or a
+                                                      block held by its BR, first enters the area,
+                                                      including the airspace above it.
+                                                      Priority ends when both the BR and any blocks
+                                                      held by it have completely left the area, including
+                                                      the airspace above it.
+                                                      If any part of a team's BR, or a block held by its
+                                                      BR, enters an area where the opposing team
+                                                      has priority, including the airspace above it, a
+                                                      Forced Retry will be declared for that BR.
+                                                      If it cannot be determined which team's BR
+                                                      entered first, a Forced Retry will be declared for
+                                                      both teams' BRs.
+                                                      There is no priority for the Central Pillar.
+ 6f     6.5         If BR drops a block it was        In either case, the dropped objects will not be
+                    holding because of a priority     considered invalid or treated as a Failure, and a
+                    violation by the opposing team,   Forced Retry will be declared for the opposing
+                    how will the dropped blocks be    team's BR.
+                    handled? Also, how will objects   In this case, blocks that can be placed on the
+                    dropped by BR due to a            Building Spot where BR was attempting to place
+                    violation by the opposing team    them (including blocks still held by BR) will be
+                    in L2, outside the Building       correctly placed by a referee or competition
+                    Spots, be handled?                assistant when it is safe to do so. These blocks
+                                                      will be considered to have been placed by the
+                                                      affected team, and the corresponding points will
+                                                      be awarded (Rule 8.2).
+                                                      Blocks that cannot be placed on the Building
+                                                      Spot may be reloaded onto BR by team
+                                                      members at its current position while BR is
+                                                      frozen under the referee's instructions.
+                                                      In L2, outside the Building Spots, dropped
+                                                      objects may similarly be reloaded onto BR.
+                                                      If correctly placed blocks collapse, the Tower
+                                                      Protection rule (Rule 6.6) will apply.
+ 6g     6.5         If TR drops game objects it was   The dropped game objects will not be
+                    holding because of a violation    considered invalid or treated as a Failure, and a
+                    by the opposing team's TR in      Forced Retry will be declared for the opposing
+                    the Ground Shared Area or the     team's TR.
+                    area around the Mustika Pillar,   Team members may also reload the dropped
+                    how will the dropped objects be   game objects onto TR at its current position
+                    handled?                          while TR is stopped under the referee's
+                                                      instructions.
+ 6h     6.5         May TR wait near the Mustika      A TR may enter the Ground Shared Area around
+                    Pillar before its team has        the Mustika Pillar (1000 mm x 1000 mm) only
+                    fulfilled the Sanctuary           after its team has fulfilled the Sanctuary
+                    Mandate?                          Mandate and while its team is not holding a
+                                                      Mustika. Before that, it may not wait in the area.
+
+
+Section 6.6 Tower Protection
+ Item   Rule        Question                          Reply
+
+
+
+
+                  ABU Robocon 2027 – FAQ Version 1.0 – based on Rulebook V1.1
+ Item    Rule            Question                            Reply
+ 6i      6.6             When part of BR enters the          1) and 2) Not a violation. 3) Not a collapse, as
+                         space above a Building Spot, is     long as the bottom Earth Block stays flat within
+                         it a violation if (1) the spot is   the Building Spot. 4) That is a collapse: Forced
+                         empty, (2) BR does not touch        Retry, and the tower is restored (Rule 6.6).
+                         the tower, (3) the tower shifts
+                         but the bottom Earth Block
+                         stays inside the spot, (4) a
+                         block of the tower touches the
+                         floor outside the spot?
+ 6j      6.6             Under what circumstances            Tower Protection applies in the following cases:
+                         does Rule 6.6, "Tower               1. Opponent's Earth Blocks
+                         Protection," apply? Please          When a team's BR:
+                         provide specific examples.          Holds an Earth Block correctly placed by the
+                                                             opposing team.
+                                                             Causes such an Earth Block to touch the Game
+                                                             Field outside the Building Spot, for example, by
+                                                             colliding with it.
+                                                             Causes such an Earth Block to no longer lie flat.
+                                                             2. Own Earth Blocks
+                                                             When a team's BR:
+                                                             Causes its own correctly placed Earth Block to
+                                                             touch the Game Field outside the Building Spot
+                                                             without holding it.
+                                                             Causes its own correctly placed Earth Block to
+                                                             no longer lie flat.
+                                                             Holds its own correctly placed Earth Block while
+                                                             a Sky Block or an opponent's block is stacked
+                                                             on top of it.
+                                                             3. Sky Blocks
+                                                             When a team's BR:
+                                                             Holds a Sky Block from the top of a tower and,
+                                                             instead of returning it to its original tower,
+                                                             causes it to touch the Game Field or places it on
+                                                             another tower.
+                                                             Holds a Sky Block when its entire top surface
+                                                             shows the team's own color.
+
+                                                             Mere contact, or a block shifting within its
+                                                             Building Spot or on the correctly placed block, is
+                                                             not a collapse.
+ 6k      6.6.3, 7.1,     What happens if an enshrined        If a robot displaces an enshrined Mustika, that
+         7.3             Mustika is knocked off or           robot gets a Forced Retry and the Mustika is
+                         touched by a robot before the       restored (Rule 6.6.3). The restored Mustika
+                         end of the match? Does a            remains valid. If it cannot be restored before the
+                         Mustika still moving at the         end of the match, the referees restore it during
+                         buzzer count?                       the evaluation. A robot touching the opponent's
+                                                             enshrined Mustika does not invalidate it.
+                                                             Deliberately dislodging it may be treated as
+                                                             intentional damage or unsportsmanlike conduct
+                                                             (Rules 7.1, 7.3). A Mustika released before the
+                                                             buzzer also counts if it comes to rest in the
+                                                             receptacle by itself after the buzzer, like a
+                                                             buzzer beater in basketball.
+
+
+Section 8. Scoring
+ Item    Rule            Question                            Reply
+ 8a      8.1             May TR deliver a block by           Permitted. A block stacked on other objects in
+                         placing it on top of other blocks   the Transfer Area is delivered if it is released by
+                         already in the Transfer Area?       TR and remains entirely within the vertical
+                                                             boundaries of the Transfer Area (Rule 8.1).
+
+                       ABU Robocon 2027 – FAQ Version 1.0 – based on Rulebook V1.1
+ Item   Rule           Question                            Reply
+ 8b     8.2            When is a block considered          A block is considered correctly placed when
+                       correctly placed on a Building      both of the following conditions are met:
+                       Spot? Must the upper blocks         (1) The robot has released the block, and the
+                       also be within the Building         block is at rest.
+                       Spot?                               (2) The block meets the applicable placement
+                                                           condition below:
+                                                            Bottom Earth Block: It must lie flat on the
+                                                           Building Spot, entirely inside it.
+                                                           Middle Earth Block: It must lie flat on a correctly
+                                                           placed bottom Earth Block.
+                                                           Sky Block: It must lie flat on a correctly placed
+                                                           middle Earth Block.
+                                                           The upper two blocks may extend beyond the
+                                                           Building Spot.
+                                                           Blocks resting on an invalid block do not score.
+                                                           The orientation of an Earth Block does not
+                                                           matter.
+                                                           Once a block has been correctly placed, it is
+                                                           subject to Tower Protection.
+
+
+Section 11. Robot
+ Item   Rule           Question                            Reply
+ 11 a   Section 11     May TR be controlled through a      No. Wired control of TR is not permitted.
+                       wired controller?
+ 11 b   11.8           Are (1) the Freeze/Resume           (1) Yes. The Freeze/Resume device is not
+                       device and (2) a Wi-Fi access       included in the weight.
+                       point used only for setup           (2) Yes. An access point used only for setup or a
+                       excluded from the 60 kg limit?      retry, and not mounted on a robot, is not
+                       May team members carry an           included. An access point used during the match
+                       access point on their backs?        for TR control is included (Rule 11.8). Team
+                                                           members may carry an access point on their
+                                                           backs, as long as they stay in the designated
+                                                           area.
+ 11 c   11.8           May team members connect a          Yes. During the setup time and during a retry or
+                       laptop or controller to BR during   Forced Retry, until the robot restarts, team
+                       the setup time or a retry?          members may operate devices mounted on BR
+                                                           and connect external devices to BR to send
+                                                           information, for instance to adjust parameters or
+                                                           update software. External devices must be
+                                                           removed before the robot restarts (Rule 11.8).
+ 11 d   11.9, 11.10    Is Wi-Fi HaLow (IEEE                Yes. Wi-Fi HaLow (IEEE 802.11ah) belongs to
+                       802.11ah) permitted for radio       IEEE 802.11 and is permitted under Rule 11.9,
+                       control?                            provided the equipment complies with the radio
+                                                           regulations of Indonesia. The organizer does not
+                                                           guarantee signal quality (Rule 11.10).
+ 11 e   11.9, 11.11    May BR send its status to a         No. BR may not send its status to team
+                       display for team members, such      members or to TR during the match, because
+                       as the TR controller or a PC?       team members could relay it to TR (Rule 11.11).
+                                                           Radio communication is allowed only for TR
+                                                           manual control, the BR start switch and the
+                                                           Freeze/Resume function (Rule 11.9).
+ 11 f   -              Is it correct that a protective     Correct. A protective frame is not required in
+                       frame (bumper) is not required      ABU Robocon 2027. All robots must comply with
+                       on the robots?                      the safety rules in Section 12.
+
+
+
+
+                     ABU Robocon 2027 – FAQ Version 1.0 – based on Rulebook V1.1
+Item   Rule     Question                          Reply
+11 g   11.4     Regarding Rule 11.4, when the     Yes. When the referees instruct BR to Freeze,
+                referees instruct BR to Freeze,   BR must stop moving and operating its
+                may BR continue holding a         mechanisms, such as arms. However, BR may
+                block using a suction             continue holding a block using a suction
+                mechanism or other holding        mechanism or other holding mechanism.
+                mechanism, provided that its
+                movement and mechanical
+                operations are stopped?
+
+
+
+
+              ABU Robocon 2027 – FAQ Version 1.0 – based on Rulebook V1.1
+
