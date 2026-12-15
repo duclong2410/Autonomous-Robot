@@ -136,6 +136,15 @@ TEST(VisionTest, DetectsYellowSkyBlockInGroundAndTransferZones) {
       bgr, depth, intr, world_from_cam, Eigen::Vector2d(-0.40, -4.25), Team::RED);
   ASSERT_TRUE(gnd.has_value());
   EXPECT_NEAR(gnd->y(), -4.25, 0.02);
+
+  // Blue symmetry + 0.35m SLAM X drift (projected front at +0.05 instead of +0.50 -> x=+0.45)
+  Eigen::Isometry3d blue_cam = Eigen::Isometry3d::Identity();
+  blue_cam.translation() = Eigen::Vector3d(1.05, -4.25, 0.30);
+  blue_cam.linear() = Eigen::AngleAxisd(M_PI, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+  auto gnd_blue = VisionPipeline::LocateGroundSky(
+      bgr, depth, intr, blue_cam, Eigen::Vector2d(0.40, -4.25), Team::BLUE);
+  ASSERT_TRUE(gnd_blue.has_value());
+  EXPECT_NEAR(gnd_blue->y(), -4.25, 0.02);
 }
 
 TEST(VisionTest, RejectsPaintedTransferFloorAndRampSurface) {
@@ -240,4 +249,75 @@ TEST(VisionTest, DetectsYellowSkyBlockOnYellowishTransferFloor) {
   EXPECT_NEAR(dets[0].pos_world.x(), -3.50, 0.08);
   EXPECT_NEAR(dets[0].pos_world.y(), -1.30, 0.08);
   EXPECT_GT(dets[0].pos_world.z(), 0.635);
+}
+
+TEST(VisionTest, RejectsNeighborSkyRowAndDetectsTargetUnderSlamDrift) {
+  CameraIntrinsics intr;
+  cv::Mat bgr(intr.height, intr.width, CV_8UC3, cv::Scalar(180, 190, 200));
+  cv::Mat depth(intr.height, intr.width, CV_32FC1, 4.0f);
+
+  // Blue TR camera with +0.15m SLAM Y drift (+1.20, -4.10, 0.25) facing West toward Sky cube at (0.20, -4.25, 0.10)
+  Eigen::Isometry3d T_wc = Eigen::Isometry3d::Identity();
+  T_wc.translation() = Eigen::Vector3d(1.20, -4.10, 0.25);
+  T_wc.linear() = Eigen::AngleAxisd(M_PI, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+
+  // Target front face at x=0.30 (pc.x=0.90), drifted world y=-4.25 -> nominal -4.10 - 0.15 => pc.y=+0.15, w=0.20
+  auto paint_sky = [&](double pc_y, double pc_x) {
+    int u0 = static_cast<int>(std::round(intr.cx - intr.fx * ((pc_y + 0.09) / pc_x)));
+    int u1 = static_cast<int>(std::round(intr.cx - intr.fx * ((pc_y - 0.09) / pc_x)));
+    int v0 = static_cast<int>(std::round(intr.cy - intr.fy * (-0.07 / pc_x)));
+    int v1 = static_cast<int>(std::round(intr.cy - intr.fy * (-0.23 / pc_x)));
+    cv::Rect roi(std::min(u0, u1), std::min(v0, v1), std::abs(u1 - u0) + 1, std::abs(v1 - v0) + 1);
+    roi &= cv::Rect(0, 0, intr.width, intr.height);
+    cv::rectangle(bgr, roi, cv::Scalar(20, 205, 220), -1);
+    cv::rectangle(depth, roi, cv::Scalar(static_cast<float>(pc_x)), -1);
+  };
+  paint_sky(+0.15, 0.90);   // Target cube (nominal y=-4.10 in drifted frame => -4.25)
+  paint_sky(-0.25, 0.90);   // Neighbor Sky row 0.40m north (drifted pc.y=-0.25 => world y=-3.85)
+
+  auto ref = VisionPipeline::LocateGroundSky(
+      bgr, depth, intr, T_wc, Eigen::Vector2d(0.20, -4.10), Team::BLUE);
+  ASSERT_TRUE(ref.has_value());
+  EXPECT_NEAR(ref->x(), 0.20, 0.04);
+  EXPECT_NEAR(ref->y(), -4.25, 0.04);
+}
+
+TEST(VisionTest, RejectsElevatedTransferCurbBleedUpTo655mmAdjacentToSky) {
+  VisionPipeline vp(Team::RED);
+  CameraIntrinsics intr;
+  cv::Mat bgr(intr.height, intr.width, CV_8UC3, cv::Scalar(180, 190, 200));
+  cv::Mat depth(intr.height, intr.width, CV_32FC1, 4.0f);
+
+  // Red BR camera at (-1.95, -1.41, 1.07) facing West toward Transfer (-3.50, -1.35)
+  Eigen::Isometry3d T_wc = Eigen::Isometry3d::Identity();
+  T_wc.translation() = Eigen::Vector3d(-1.95, -1.41, 1.07);
+  T_wc.linear() = Eigen::AngleAxisd(M_PI, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+
+  // Paint a wide 0.60m yellow floor/curb band reaching z=0.650m (5cm above deck due to tilt/SLAM jitter)
+  for (int v = 135; v < 210; ++v) {
+    float d = static_cast<float>(0.42 * intr.fy / std::max(1.0, static_cast<double>(v) - intr.cy));
+    for (int u = 40; u < 280; ++u) {
+      bgr.at<cv::Vec3b>(v, u) = cv::Vec3b(30, 200, 210);
+      depth.at<float>(v, u) = d;
+    }
+  }
+  // Paint 0.20m yellow Sky cube centered at (-3.55, -1.35, 0.70) => pc=(1.60, -0.06, -0.37)
+  int u_sky = static_cast<int>(std::round(intr.cx - intr.fx * (-0.06 / 1.60)));
+  int v_sky = static_cast<int>(std::round(intr.cy - intr.fy * (-0.37 / 1.60)));
+  cv::Rect sky_roi(u_sky - 16, v_sky - 16, 32, 32);
+  sky_roi &= cv::Rect(0, 0, intr.width, intr.height);
+  cv::rectangle(bgr, sky_roi, cv::Scalar(15, 225, 240), -1);
+  cv::rectangle(depth, sky_roi, cv::Scalar(1.60f), -1);
+
+  auto dets = vp.ProcessFrame(bgr, depth, intr, T_wc, 1.0);
+  int sky_cnt = 0;
+  for (const auto& d : dets) {
+    if (d.cls == VisualClass::SKY_BLOCK) {
+      sky_cnt++;
+      EXPECT_NEAR(d.pos_world.x(), -3.55, 0.08);
+      EXPECT_NEAR(d.pos_world.y(), -1.35, 0.08);
+      EXPECT_LE(d.dims_est.maxCoeff(), 0.40);
+    }
+  }
+  EXPECT_EQ(sky_cnt, 1);
 }

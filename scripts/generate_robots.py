@@ -158,7 +158,7 @@ def build_tr_sdf(team: str) -> str:
       <axis><xyz expressed_in="__model__">0 1 0</xyz></axis>
     </joint>
 
-    <!-- Vertical lift carriage (0 .. 0.85m; lift=0 centers jaws at z=0.13m for Sky/Mustika/Earth) -->
+    <!-- Vertical lift carriage (0 .. 0.70m; active height <= 1.18m <= 1.20m ABU V1.1) -->
     <link name="lift_link">
       <pose>0.02 0 0.13 0 0 0</pose>
       <inertial>{box_inertia(1.8, 0.14, 0.18, 0.08)}</inertial>
@@ -169,7 +169,7 @@ def build_tr_sdf(team: str) -> str:
     </link>
     <joint name="lift_joint" type="prismatic">
       <parent>base_link</parent><child>lift_link</child>
-      <axis><xyz>0 0 1</xyz><limit><lower>-0.03</lower><upper>0.85</upper><effort>250</effort><velocity>0.6</velocity></limit></axis>
+      <axis><xyz>0 0 1</xyz><limit><lower>-0.03</lower><upper>0.70</upper><effort>250</effort><velocity>0.6</velocity></limit></axis>
     </joint>
 
     <!-- Camera on top of lift_link with tilt -->
@@ -234,7 +234,7 @@ def build_tr_sdf(team: str) -> str:
         <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
         <surface>
           <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
-          <contact><ode><kp>40000</kp><kd>400</kd><min_depth>0.002</min_depth></ode></contact>
+          <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
         </surface>
       </collision>
       <visual name="vis">
@@ -257,7 +257,7 @@ def build_tr_sdf(team: str) -> str:
         <geometry><box><size>0.16 0.014 0.14</size></box></geometry>
         <surface>
           <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
-          <contact><ode><kp>40000</kp><kd>400</kd><min_depth>0.002</min_depth></ode></contact>
+          <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
         </surface>
       </collision>
       <visual name="vis">
@@ -299,7 +299,7 @@ def build_tr_sdf(team: str) -> str:
       <joint_name>extend_joint</joint_name><topic>{ns}/extend/cmd_pos</topic><p_gain>220</p_gain><i_gain>10</i_gain><d_gain>32</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>wrist_roll_joint</joint_name><topic>{ns}/wrist_roll/cmd_pos</topic><p_gain>55</p_gain><i_gain>5</i_gain><d_gain>7</d_gain>
+      <joint_name>wrist_roll_joint</joint_name><topic>{ns}/wrist_roll/cmd_pos</topic><p_gain>25</p_gain><i_gain>2</i_gain><d_gain>0.5</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>cam_tilt_joint</joint_name><topic>{ns}/cam_tilt/cmd_pos</topic><p_gain>15</p_gain><i_gain>1</i_gain><d_gain>3</d_gain>
@@ -503,7 +503,7 @@ def build_br_sdf(team: str) -> str:
       <axis><xyz expressed_in="__model__">0 1 0</xyz></axis>
     </joint>
 
-    <!-- Vertical lift carriage (0 .. 1.15m; lift=0 centers jaws at z=0.13m) -->
+    <!-- Vertical lift carriage (0 .. 0.87m; active height <= 1.18m <= 1.20m ABU V1.1) -->
     <link name="lift_link">
       <pose>-0.02 0 0.13 0 0 0</pose>
       <inertial>{box_inertia(2.0, 0.14, 0.18, 0.08)}</inertial>
@@ -514,11 +514,11 @@ def build_br_sdf(team: str) -> str:
     </link>
     <joint name="lift_joint" type="prismatic">
       <parent>base_link</parent><child>lift_link</child>
-      <axis><xyz>0 0 1</xyz><limit><lower>-0.03</lower><upper>1.15</upper><effort>300</effort><velocity>0.6</velocity></limit></axis>
+      <axis><xyz>0 0 1</xyz><limit><lower>-0.05</lower><upper>0.87</upper><effort>300</effort><velocity>0.6</velocity></limit></axis>
     </joint>
 
     <link name="camera_link">
-      <pose>0.16 0 0.50 0 0.18 0</pose>
+      <pose>0.16 0 0.47 0 0.18 0</pose>
       <inertial>{box_inertia(0.25, 0.05, 0.10, 0.05)}</inertial>
       <visual name="vis">
         <geometry><box><size>0.05 0.10 0.05</size></box></geometry>
@@ -538,7 +538,7 @@ def build_br_sdf(team: str) -> str:
       </sensor>
     </link>
     <joint name="cam_tilt_joint" type="revolute">
-      <parent>lift_link</parent><child>camera_link</child>
+      <parent>base_link</parent><child>camera_link</child>
       <axis><xyz>0 1 0</xyz><limit><lower>-0.7</lower><upper>0.7</upper><effort>20</effort><velocity>2.0</velocity></limit></axis>
     </joint>
 
@@ -578,7 +578,7 @@ def build_br_sdf(team: str) -> str:
         <geometry><box><size>0.20 0.014 0.14</size></box></geometry>
         <surface>
           <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
-          <contact><ode><kp>40000</kp><kd>400</kd><min_depth>0.002</min_depth></ode></contact>
+          <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
         </surface>
       </collision>
       <visual name="vis">
@@ -601,7 +601,7 @@ def build_br_sdf(team: str) -> str:
         <geometry><box><size>0.20 0.014 0.14</size></box></geometry>
         <surface>
           <friction><ode><mu>8.0</mu><mu2>8.0</mu2></ode></friction>
-          <contact><ode><kp>40000</kp><kd>400</kd><min_depth>0.002</min_depth></ode></contact>
+          <contact><ode><kp>10000</kp><kd>250</kd><min_depth>0.003</min_depth></ode></contact>
         </surface>
       </collision>
       <visual name="vis">
@@ -643,7 +643,7 @@ def build_br_sdf(team: str) -> str:
       <joint_name>extend_joint</joint_name><topic>{ns}/extend/cmd_pos</topic><p_gain>220</p_gain><i_gain>10</i_gain><d_gain>32</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>wrist_roll_joint</joint_name><topic>{ns}/wrist_roll/cmd_pos</topic><p_gain>55</p_gain><i_gain>5</i_gain><d_gain>7</d_gain>
+      <joint_name>wrist_roll_joint</joint_name><topic>{ns}/wrist_roll/cmd_pos</topic><p_gain>55</p_gain><i_gain>5</i_gain><d_gain>1.0</d_gain>
     </plugin>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>cam_tilt_joint</joint_name><topic>{ns}/cam_tilt/cmd_pos</topic><p_gain>15</p_gain><i_gain>1</i_gain><d_gain>3</d_gain>

@@ -60,8 +60,20 @@ class TransporterNode : public RobotAgentBase {
   bool sky_ref_valid_{false};
   Eigen::Vector2d sky_ref_xy_{Eigen::Vector2d::Zero()};
   bool pre_docked_{false};
+  double pre_dock_t_{-1.0};
   bool tr_realign_back_{false};
   bool l1_relocalized_{false};
+  double ramp_slope_t_{0.0};
+  bool crest_anchored_{false};
+  double transfer_deck_dist_{0.0};
+  bool descend_anchored_{false};
+  enum class PlaceSubState { EXTEND, LOWER, OPEN, RAISE, RETRACT };
+  PlaceSubState place_sub_{PlaceSubState::EXTEND};
+  double place_sub_t0_{0.0};
+  double place_stop_y_{-0.975};
+  double place_hold_lift_z_{0.0};
+  int place_open_ticks_{0};
+  LowerStallTracker lower_tracker_;
   MandateObserver mandate_obs_;
 
   std::optional<Eigen::Vector2d> EstimateTransferTruePose(const Pose2D& p) const {
@@ -109,8 +121,18 @@ class TransporterNode : public RobotAgentBase {
     earth_ref_valid_ = false;
     sky_ref_valid_ = false;
     pre_docked_ = false;
+    pre_dock_t_ = -1.0;
     tr_realign_back_ = false;
     l1_relocalized_ = false;
+    ramp_slope_t_ = 0.0;
+    crest_anchored_ = false;
+    transfer_deck_dist_ = 0.0;
+    descend_anchored_ = false;
+    place_sub_ = PlaceSubState::EXTEND;
+    place_sub_t0_ = state_.sim_time;
+    place_hold_lift_z_ = 0.0;
+    place_open_ticks_ = 0;
+    lower_tracker_.Reset(JointPos("lift_joint", 0.0));
     navigator_.Reset();
   }
 
@@ -137,8 +159,8 @@ class TransporterNode : public RobotAgentBase {
           Transition(enable_mustika_ ? Phase::RETREAT_CHECK_MANDATE : Phase::DONE);
           return;
         }
-        // Yield 6.0s at start so BR exits corridor and climbs Ramp ahead of TR (zero lane congestion)
-        if (task_idx_ == 0 && state_.sim_time < 6.0) {
+        // Yield 7.5s on synchronized clock so BR exits corridor and climbs Ramp ahead of TR (>= 0.9m separation)
+        if (task_idx_ == 0 && state_.sim_time < 7.5) {
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = 0.0;
           last_cmd_.lift_z = 0.0;
@@ -159,8 +181,8 @@ class TransporterNode : public RobotAgentBase {
         double open_r = 0.025;
         Pose2D pre_dock;
         if (job.type == GripTarget::EARTH) {
-          open_l = (team_ == Team::RED) ? -0.025 : -0.042;
-          open_r = (team_ == Team::RED) ? -0.042 : -0.025;
+          open_l = (team_ == Team::RED) ? -0.032 : -0.042;
+          open_r = (team_ == Team::RED) ? -0.042 : -0.032;
           pre_dock = {job.obj_world.x(), job.obj_world.y() - 1.25, 0.5 * M_PI};
         } else {
           pre_dock = {job.obj_world.x() + ((team_ == Team::RED) ? -1.20 : 1.20),
@@ -175,10 +197,12 @@ class TransporterNode : public RobotAgentBase {
         last_cmd_.cam_tilt = (job.type == GripTarget::SKY) ? 0.25 : 0.0;
 
         if (!pre_docked_) {
-          if (NavigateTo(pre_dock, FloorLevel::GROUND, false, dt, true, 0.30, 0.08, 0.08)) {
+          const double pre_yaw_tol = (job.type == GripTarget::EARTH) ? 0.04 : 0.08;
+          if (NavigateTo(pre_dock, FloorLevel::GROUND, false, dt, true, 0.30, 0.08, pre_yaw_tol)) {
             last_cmd_.linear_v = 0.0;
             last_cmd_.angular_w = 0.0;
             pre_docked_ = true;
+            pre_dock_t_ = state_.sim_time;
           }
           break;
         }
@@ -189,15 +213,15 @@ class TransporterNode : public RobotAgentBase {
             earth_ref_xy_ = job.obj_world.head<2>();
           }
           dock = {earth_ref_xy_.x(), earth_ref_xy_.y() - 0.705, 0.5 * M_PI};
-          const double ex_pre = std::cos(dock.yaw) * (dock.x - cur_p.x) + std::sin(dock.yaw) * (dock.y - cur_p.y);
-          if ((!earth_ref_valid_ || ex_pre > 0.04) &&
+          const double err_pre_yaw = NormalizeAngle(0.5 * M_PI - cur_p.yaw);
+          if (!earth_ref_valid_ &&
               cur_p.y > 3.20 && std::abs(cur_p.x - job.obj_world.x()) < 0.30 &&
-              std::abs(NormalizeAngle(cur_p.yaw - 0.5 * M_PI)) < 0.08 &&
-              std::abs(state_.w_wheel) < 0.20 && std::abs(state_.v_wheel) < 0.32 &&
+              std::abs(err_pre_yaw) < 0.055 &&
+              std::abs(state_.w_wheel) < 0.12 && std::abs(state_.v_wheel) < 0.18 &&
               !state_.lidar_pts_local.empty()) {
             std::vector<double> fx;
             for (const auto& pt : state_.lidar_pts_local) {
-              if (pt.x() > 0.32 && pt.x() < 1.55 && std::abs(pt.y()) < 0.10) fx.push_back(pt.x());
+              if (pt.x() > 0.22 && pt.x() < 1.45 && std::abs(pt.y()) < 0.32) fx.push_back(pt.x());
             }
             if (fx.size() >= 3) {
               std::sort(fx.begin(), fx.end());
@@ -205,34 +229,63 @@ class TransporterNode : public RobotAgentBase {
               std::vector<double> face_y;
               for (const auto& pt : state_.lidar_pts_local) {
                 if (std::abs(pt.x() - front_x) < 0.075 &&
-                    ((team_ == Team::RED && pt.y() > -0.32 && pt.y() < 0.22) ||
-                     (team_ == Team::BLUE && pt.y() > -0.22 && pt.y() < 0.32))) {
+                    ((team_ == Team::RED && pt.y() > -0.75 && pt.y() < 0.35) ||
+                     (team_ == Team::BLUE && pt.y() > -0.35 && pt.y() < 0.75))) {
                   face_y.push_back(pt.y());
                 }
               }
-              if (face_y.size() >= 8) {
-                auto mm = std::minmax_element(face_y.begin(), face_y.end());
-                if ((*mm.second - *mm.first) >= 0.24) {
-                  double col_cy_body = (team_ == Team::RED) ? (*mm.first + 0.173) : (*mm.second - 0.173);
-                  double c = std::cos(cur_p.yaw), s = std::sin(cur_p.yaw);
-                  double bx = cur_p.x + c * (front_x + 0.175) - s * col_cy_body;
-                  double by = cur_p.y + s * (front_x + 0.175) + c * col_cy_body;
-                  if (std::abs(bx - job.obj_world.x()) < 0.30 &&
-                      std::abs(by - job.obj_world.y()) < 0.65 &&
-                      front_x >= 0.35 && front_x <= 1.50) {
-                    if (!earth_ref_valid_) {
-                      earth_ref_xy_ = {bx, by};
-                      earth_ref_valid_ = true;
-                      RCLCPP_INFO(get_logger(), "[TR lidar_ref] task=%zu block=(%.3f,%.3f) front=%.3f edge=%.3f",
-                                  task_idx_, bx, by, front_x, (team_ == Team::RED) ? *mm.first : *mm.second);
-                    } else {
-                      earth_ref_xy_ = 0.70 * earth_ref_xy_ + 0.30 * Eigen::Vector2d(bx, by);
+              std::sort(face_y.begin(), face_y.end());
+              // Split by >4.5 cm gap so neighbor Earth column (6 cm spacing) never merges into face_w
+              std::optional<std::pair<double, double>> outer_cluster;
+              size_t cs = 0;
+              for (size_t i = 1; i <= face_y.size(); ++i) {
+                if (i == face_y.size() || (face_y[i] - face_y[i - 1]) > 0.045) {
+                  if (i - cs >= 8) {
+                    const double y_lo = face_y[cs];
+                    const double y_hi = face_y[i - 1];
+                    const double w = y_hi - y_lo;
+                    // Reject clusters clipped at window boundary so half-cubes are never chosen
+                    if (w >= 0.24 && w <= 0.39 &&
+                        (team_ != Team::RED || y_lo > -0.73) &&
+                        (team_ != Team::BLUE || y_hi < 0.73)) {
+                      if (team_ == Team::RED && !outer_cluster.has_value()) {
+                        outer_cluster = std::make_pair(y_lo, y_hi);
+                      } else if (team_ == Team::BLUE) {
+                        outer_cluster = std::make_pair(y_lo, y_hi);
+                      }
                     }
-                    dock = {earth_ref_xy_.x(), earth_ref_xy_.y() - 0.705, 0.5 * M_PI};
                   }
+                  cs = i;
+                }
+              }
+              if (outer_cluster.has_value()) {
+                const double edge_y = (team_ == Team::RED) ? outer_cluster->first : outer_cluster->second;
+                const double col_cy_body = (team_ == Team::RED) ? (edge_y + 0.173) : (edge_y - 0.173);
+                const double c = std::cos(cur_p.yaw), s = std::sin(cur_p.yaw);
+                const double bx = cur_p.x + c * (front_x + 0.175) - s * col_cy_body;
+                const double by = cur_p.y + s * (front_x + 0.175) + c * col_cy_body;
+                const double bias_x = bx - job.obj_world.x();
+                if (std::abs(bias_x) < 0.38 &&
+                    std::abs(by - job.obj_world.y()) < 0.15 &&
+                    front_x >= 0.25 && front_x <= 1.40) {
+                  if (std::abs(bias_x) > 0.04) {
+                    slam_.CorrectPoseXY(cur_p.x - bias_x, cur_p.y);
+                    cur_p = slam_.EstimatePose();
+                  }
+                  earth_ref_xy_ = {job.obj_world.x(), by};
+                  earth_ref_valid_ = true;
+                  RCLCPP_INFO(get_logger(), "[TR lidar_ref] task=%zu block=(%.3f,%.3f) bias_x=%.3f front=%.3f edge=%.3f w=%.3f",
+                              task_idx_, bx, by, bias_x, front_x, edge_y, outer_cluster->second - outer_cluster->first);
+                  dock = {earth_ref_xy_.x(), earth_ref_xy_.y() - 0.705, 0.5 * M_PI};
                 }
               }
             }
+          }
+          const double since_pre = (pre_dock_t_ >= 0.0) ? (state_.sim_time - pre_dock_t_) : 0.0;
+          if (!earth_ref_valid_ && since_pre < 4.0) {
+            last_cmd_.linear_v = 0.0;
+            last_cmd_.angular_w = std::clamp(2.5 * err_pre_yaw, -0.60, 0.60);
+            break;
           }
         } else {
           // Anchor ground Y against physical L1 South wall (y=-2.999, z=0.0..0.6m) to eliminate SLAM Y drift near Sky
@@ -245,14 +298,14 @@ class TransporterNode : public RobotAgentBase {
               double wx = cur_p.x + c * pt.x() - s * pt.y();
               double dy_world = s * pt.x() + c * pt.y();
               double wy = cur_p.y + dy_world;
-              if (std::abs(wx) < 2.60 && wy > -3.45 && wy < -2.55) {
+              if (std::abs(wx) < 2.60 && wy > -3.75 && wy < -2.25) {
                 wall_y_samples.push_back(-2.999 - dy_world);
               }
             }
             if (wall_y_samples.size() >= 8) {
               std::sort(wall_y_samples.begin(), wall_y_samples.end());
               double true_y = wall_y_samples[wall_y_samples.size() / 2];
-              if (std::abs(true_y - cur_p.y) < 0.45) {
+              if (std::abs(true_y - cur_p.y) < 0.80) {
                 y_bias = true_y - cur_p.y;
                 has_wall_y = true;
               }
@@ -263,11 +316,12 @@ class TransporterNode : public RobotAgentBase {
           }
           double dx = (team_ == Team::RED) ? -0.70 : 0.70;
           double dock_yaw = (team_ == Team::RED) ? 0.0 : M_PI;
-          dock = {sky_ref_xy_.x() + dx, sky_ref_xy_.y() - (has_wall_y ? y_bias : 0.0), dock_yaw};
+          dock = {sky_ref_xy_.x() + dx, sky_ref_xy_.y(), dock_yaw};
+          const double err_sky_yaw = NormalizeAngle(dock_yaw - cur_p.yaw);
           const double ex_pre = std::cos(dock.yaw) * (dock.x - cur_p.x) + std::sin(dock.yaw) * (dock.y - cur_p.y);
           if ((!sky_ref_valid_ || ex_pre > 0.05) &&
               std::hypot(cur_p.x - job.obj_world.x(), cur_p.y - job.obj_world.y()) < 1.60 &&
-              std::abs(NormalizeAngle(cur_p.yaw - dock_yaw)) < 0.20 &&
+              std::abs(err_sky_yaw) < 0.20 &&
               std::abs(state_.w_wheel) < 0.40) {
             auto T_wc = ComputeWorldCameraTransform();
             if (has_wall_y) T_wc.translation().y() += y_bias;
@@ -275,16 +329,31 @@ class TransporterNode : public RobotAgentBase {
                 state_.latest_bgr, state_.latest_depth, state_.intr,
                 T_wc, job.obj_world.head<2>(), team_);
             if (reference) {
+              const double ref_slam_y = reference->y() - (has_wall_y ? y_bias : 0.0);
+              const Eigen::Vector2d ref_slam(reference->x(), ref_slam_y);
               if (!sky_ref_valid_) {
-                sky_ref_xy_ = *reference;
+                sky_ref_xy_ = ref_slam;
                 sky_ref_valid_ = true;
-                RCLCPP_INFO(get_logger(), "[TR sky_ref] task=%zu block=(%.3f,%.3f) wall_ybias=%.3f",
-                            task_idx_, reference->x(), reference->y(), y_bias);
+                RCLCPP_INFO(get_logger(), "[TR sky_ref] task=%zu block=(%.3f,%.3f) slam_y=%.3f wall_ybias=%.3f",
+                            task_idx_, reference->x(), reference->y(), ref_slam_y, y_bias);
               } else {
-                sky_ref_xy_ = 0.70 * sky_ref_xy_ + 0.30 * *reference;
+                sky_ref_xy_ = 0.70 * sky_ref_xy_ + 0.30 * ref_slam;
               }
-              dock = {sky_ref_xy_.x() + dx, sky_ref_xy_.y() - (has_wall_y ? y_bias : 0.0), dock_yaw};
+              dock = {sky_ref_xy_.x() + dx, sky_ref_xy_.y(), dock_yaw};
+            } else if (!sky_ref_valid_) {
+              static double last_sky_dbg = -10.0;
+              if (state_.sim_time - last_sky_dbg >= 2.0) {
+                last_sky_dbg = state_.sim_time;
+                RCLCPP_INFO(get_logger(), "[TR sky_dbg] t=%.2f pose=(%.2f,%.2f,%.2f) has_wall_y=%d y_bias=%.3f tilt=%.2f dets=%zu",
+                            state_.sim_time, cur_p.x, cur_p.y, cur_p.yaw, has_wall_y ? 1 : 0, y_bias,
+                            JointPos("cam_tilt_joint", 0.0), latest_dets_.size());
+              }
             }
+          }
+          if (!sky_ref_valid_ && elapsed < 26.0) {
+            last_cmd_.linear_v = 0.0;
+            last_cmd_.angular_w = std::clamp(2.5 * err_sky_yaw, -0.60, 0.60);
+            break;
           }
         }
 
@@ -296,10 +365,11 @@ class TransporterNode : public RobotAgentBase {
         const double desired_yaw = NormalizeAngle(dock.yaw + lat_gain * std::clamp(2.4 * ey, -0.32, 0.32));
         const double err_yaw = NormalizeAngle(dock.yaw - cur_p.yaw);
         const double steer_err = NormalizeAngle(desired_yaw - cur_p.yaw);
-        const double ey_tol = (job.type == GripTarget::SKY) ? 0.045 : 0.020;
+        const double ey_tol = (job.type == GripTarget::SKY) ? 0.045 : 0.032;
 
-        const bool earth_obs_ready = (job.type != GripTarget::EARTH) || earth_ref_valid_ || (elapsed > 24.0);
-        if (earth_obs_ready && std::abs(ex) < pos_tol && std::abs(ey) < ey_tol && std::abs(err_yaw) < yaw_tol &&
+        const bool earth_obs_ready = (job.type != GripTarget::EARTH) || earth_ref_valid_ || (pre_dock_t_ >= 0.0 && (state_.sim_time - pre_dock_t_) > 5.0);
+        const bool sky_obs_ready = (job.type != GripTarget::SKY) || sky_ref_valid_ || (elapsed > 28.0);
+        if (earth_obs_ready && sky_obs_ready && std::abs(ex) < pos_tol && std::abs(ey) < ey_tol && std::abs(err_yaw) < yaw_tol &&
             std::abs(state_.v_wheel) < 0.06 && std::abs(state_.w_wheel) < 0.06) {
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = 0.0;
@@ -315,7 +385,7 @@ class TransporterNode : public RobotAgentBase {
           if (tr_realign_back_) {
             last_cmd_.linear_v = -0.22;
             last_cmd_.angular_w = std::clamp(2.0 * err_yaw, -0.5, 0.5);
-            if (ex >= 0.55) tr_realign_back_ = false;
+            if (ex >= 0.35) tr_realign_back_ = false;
           } else {
             double v_cmd = std::clamp(1.3 * ex, -0.18, 0.28);
             if (std::abs(ex) >= pos_tol && std::abs(v_cmd) < 0.065) {
@@ -348,8 +418,8 @@ class TransporterNode : public RobotAgentBase {
         const double close_t = bottom_earth ? 0.95 : 0.68;
         if (elapsed <= close_t) {
           if (job.type == GripTarget::EARTH) {
-            last_cmd_.left_jaw = (team_ == Team::RED) ? -0.025 : -0.042;
-            last_cmd_.right_jaw = (team_ == Team::RED) ? -0.042 : -0.025;
+            last_cmd_.left_jaw = (team_ == Team::RED) ? -0.032 : -0.042;
+            last_cmd_.right_jaw = (team_ == Team::RED) ? -0.042 : -0.032;
           } else {
             last_cmd_.left_jaw = 0.025;
             last_cmd_.right_jaw = 0.025;
@@ -436,7 +506,7 @@ class TransporterNode : public RobotAgentBase {
         } else {
           last_cmd_.wrist_roll = 0.0;
         }
-        const Pose2D ramp_top_entry{ramp_x, 3.53, TeamYaw(0.0)};
+        const Pose2D ramp_top_entry{ramp_x, 3.55, -0.5 * M_PI};
         if (NavigateTo(ramp_top_entry, FloorLevel::GROUND, true, dt, true, 0.35, 0.07, 0.08)) {
           Transition(Phase::ALIGN_RAMP);
         } else if (tasks_[task_idx_].type == GripTarget::SKY) {
@@ -464,7 +534,7 @@ class TransporterNode : public RobotAgentBase {
       }
 
       case Phase::CLIMB_RAMP_TO_TRANSFER: {
-        // Track center of 1.0m ramp straight up to north Transfer entry (-3.50, -0.82)
+        // Track center of 1.0m ramp straight up to Transfer (-3.50, -0.80) using IMU slope-crest Y anchor
         if (tasks_[task_idx_].type == GripTarget::SKY) {
           const double sky_yaw = (team_ == Team::RED) ? -1.5708 : 1.5708;
           last_cmd_.wrist_roll += std::clamp(sky_yaw - last_cmd_.wrist_roll, -1.2 * dt, 1.2 * dt);
@@ -472,82 +542,163 @@ class TransporterNode : public RobotAgentBase {
           last_cmd_.wrist_roll = 0.0;
         }
         Pose2D p = slam_.EstimatePose();
-        if ((slam_.CurrentLevel() == FloorLevel::LEVEL1 || p.y < -0.55) && std::abs(state_.pitch) < 0.08) {
-          if (auto est = EstimateTransferTruePose(p)) {
-            slam_.CorrectPoseXY(est->x(), est->y());
-            p = slam_.EstimatePose();
-            if (!l1_relocalized_) {
-              l1_relocalized_ = true;
-              RCLCPP_INFO(get_logger(), "[TR l1_reloc] corrected pose=(%.3f,%.3f)", est->x(), est->y());
+        if (std::abs(state_.pitch) >= 0.10) {
+          ramp_slope_t_ += dt;
+        }
+        const bool flat_after_ramp = (ramp_slope_t_ >= 0.45 && std::abs(state_.pitch) < 0.030);
+        if (flat_after_ramp && !crest_anchored_) {
+          const double prev_y = p.y;
+          slam_.CorrectPoseXY(p.x, -0.972);  // rear caster (-0.22) just cleared ramp crest y=-0.795
+          crest_anchored_ = true;
+          transfer_deck_dist_ = 0.0;
+          p = slam_.EstimatePose();
+          RCLCPP_INFO(get_logger(), "[TR slope_anchor] climb prev_y=%.3f -> -0.972 (pitch=%.3f)",
+                      prev_y, state_.pitch);
+        }
+        if (crest_anchored_) {
+          transfer_deck_dist_ += std::max(0.0, state_.v_wheel) * dt;
+          if (!l1_relocalized_) {
+            if (auto est = EstimateTransferTruePose(p)) {
+              const double dx = std::abs(est->x() - p.x);
+              if (dx < 0.12) {
+                slam_.CorrectPoseXY(est->x(), p.y);
+                l1_relocalized_ = true;
+                RCLCPP_INFO(get_logger(), "[TR l1_reloc] dx=%.3f pose=(%.3f,%.3f) (kept slope_anchor y)",
+                            est->x() - p.x, est->x(), p.y);
+                p = slam_.EstimatePose();
+              } else {
+                l1_relocalized_ = true;
+                RCLCPP_WARN(get_logger(), "[TR l1_reloc_skip] dx=%.3f > 0.12 (kept slope anchor %.3f)", dx, p.y);
+              }
             }
           }
         }
         double err_x = ramp_x - p.x;
-        double desired_yaw = -0.5 * M_PI + std::clamp(1.2 * err_x, -0.25, 0.25);
+        double steer_gain = crest_anchored_ ? std::clamp(0.45 * err_x, -0.06, 0.06)
+                                            : std::clamp(1.2 * err_x, -0.25, 0.25);
+        double desired_yaw = -0.5 * M_PI + steer_gain;
         double err_yaw = NormalizeAngle(desired_yaw - p.yaw);
-        last_cmd_.linear_v = (p.y < -0.72) ? 0.22 : 0.78;
+        const bool deck_ready = crest_anchored_ && (std::abs(state_.pitch) < 0.030) && (p.y <= -0.985);
+        last_cmd_.linear_v = deck_ready ? 0.0
+                                        : (crest_anchored_ ? 0.18 : ((p.y < -0.60) ? 0.18 : 0.78));
         last_cmd_.angular_w = std::clamp(2.0 * err_yaw, -0.8, 0.8);
         last_cmd_.lift_z = (tasks_[task_idx_].type == GripTarget::SKY) ? 0.36 : 0.52;
-        if ((p.y <= -0.95 && std::abs(state_.pitch) < 0.040 && slam_.CurrentLevel() == FloorLevel::LEVEL1) ||
-            (p.y <= -1.01 && std::abs(state_.pitch) < 0.045) ||
-            (p.y <= -1.15 && std::abs(state_.pitch) < 0.05)) {
+        if ((deck_ready && std::abs(state_.v_wheel) < 0.06) ||
+            (p.y <= -1.04 && std::abs(state_.pitch) < 0.040)) {
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = 0.0;
+          place_stop_y_ = p.y;
           Transition(Phase::PLACE_RELEASE);
         } else if (elapsed > 15.0) {
-          RCLCPP_WARN(get_logger(), "Transfer approach timed out with load still held");
+          RCLCPP_WARN(get_logger(), "Transfer approach timed out with load still held -> releasing on Transfer");
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = 0.0;
-          Transition(Phase::DONE);
+          place_stop_y_ = p.y;
+          Transition(Phase::PLACE_RELEASE);
         }
         break;
       }
 
       case Phase::PLACE_RELEASE: {
-        // Hold completely still once level on Transfer, open jaws, then raise clear before retracting
+        // Closed-loop placement on Transfer: EXTEND -> LOWER (fast+slow contact stall) -> OPEN -> RAISE -> RETRACT
         last_cmd_.linear_v = 0.0;
         last_cmd_.angular_w = 0.0;
         const bool is_sky = (tasks_[task_idx_].type == GripTarget::SKY);
         const double carry_lift = is_sky ? 0.36 : 0.52;
-        const double place_ext = is_sky ? 0.20 : 0.14;
+        // Keep >=3.5cm bumper clearance even on deepest Earth grip (min extend=0.18m), targeting y=-1.46..-1.50
+        const double place_ext = is_sky ? 0.14 : std::clamp(place_stop_y_ + 1.465 - 0.300, 0.18, 0.21);
         const double sky_yaw = (team_ == Team::RED) ? -1.5708 : 1.5708;
-        last_cmd_.wrist_roll = is_sky ? sky_yaw : 0.0;
-        if (elapsed < 0.65) {
-          // Stage 1: extend clear of TR front chassis at carry height before lowering
-          last_cmd_.extend_x = place_ext;
-          last_cmd_.lift_z = carry_lift;
-        } else if (elapsed < 2.15) {
-          // Stage 2: lower straight down onto Transfer deck with zero chassis interference
-          last_cmd_.extend_x = place_ext;
-          last_cmd_.lift_z = is_sky ? -0.02 : 0.02;
-        } else if (elapsed < 2.95) {
-          // Stage 3: raise clear of 0.80 m Sky top before retracting arm
-          last_cmd_.extend_x = place_ext;
-          last_cmd_.lift_z = 0.34;
-        } else {
-          last_cmd_.extend_x = 0.0;
-          last_cmd_.lift_z = 0.34;
-        }
-        if (elapsed >= 1.75) {
-          const double open_jaw = is_sky ? -0.015 : -0.042;
-          last_cmd_.left_jaw = open_jaw;
-          last_cmd_.right_jaw = open_jaw;
-        }
-        if (elapsed > 3.35) {
-          pick_retries_ = 0;
-          task_idx_++;
-          if (enable_mustika_ && task_idx_ >= static_cast<size_t>(target_towers_ * 3)) {
-            Transition(Phase::RETREAT_CHECK_MANDATE);
-          } else {
-            Transition(Phase::DESCEND_RAMP);
+        const double target_roll = is_sky ? sky_yaw : 0.0;
+        last_cmd_.wrist_roll += std::clamp(target_roll - last_cmd_.wrist_roll, -2.4 * dt, 2.4 * dt);
+        const double sub_t = state_.sim_time - place_sub_t0_;
+        auto advance_place = [&](PlaceSubState s) {
+          place_sub_ = s;
+          place_sub_t0_ = state_.sim_time;
+          place_open_ticks_ = 0;
+          lower_tracker_.Reset(JointPos("lift_joint", 0.0));
+        };
+
+        switch (place_sub_) {
+          case PlaceSubState::EXTEND: {
+            last_cmd_.extend_x = place_ext;
+            last_cmd_.lift_z = carry_lift;
+            const bool ext_ok = std::abs(JointPos("extend_joint", 0.0) - place_ext) <= 0.015;
+            const bool roll_ok = !is_sky || std::abs(JointPos("wrist_roll_joint", 0.0) - target_roll) <= 0.06;
+            if ((ext_ok && roll_ok) || sub_t > 1.2) {
+              advance_place(PlaceSubState::LOWER);
+            }
+            break;
+          }
+          case PlaceSubState::LOWER: {
+            last_cmd_.extend_x = place_ext;
+            const double lj = JointPos("lift_joint", 0.0);
+            const double slow_thresh = is_sky ? 0.03 : 0.14;
+            const double floor_cmd = is_sky ? -0.025 : 0.015;
+            const double rate = (last_cmd_.lift_z > slow_thresh) ? 0.30 : 0.10;
+            last_cmd_.lift_z = std::max(floor_cmd, last_cmd_.lift_z - rate * dt);
+            const bool armed = (sub_t >= 0.25 && lj <= (is_sky ? 0.05 : slow_thresh) && last_cmd_.lift_z < lj - 0.005);
+            const bool lag_contact = armed && ((lj - last_cmd_.lift_z) > 0.022);
+            const bool stalled = lower_tracker_.Update(state_.sim_time, lj, armed) || lag_contact;
+            const bool reached = (lj <= floor_cmd + 0.01 && sub_t >= 0.25);
+            const bool earth_too_high = (!is_sky && lj > 0.075 && sub_t < 3.4);
+            if (reached || (stalled && !earth_too_high) || sub_t >= 3.4) {
+              place_hold_lift_z_ = reached ? last_cmd_.lift_z : (lj + 0.003);
+              const char* reason = reached ? "floor" : (lag_contact ? "lag_contact" : (stalled ? "stall" : "timeout"));
+              RCLCPP_INFO(get_logger(), "[TR lower_stop] task=%zu sky=%d reason=%s lj=%.3f cmd=%.3f hold=%.3f",
+                          task_idx_, is_sky ? 1 : 0, reason, lj, last_cmd_.lift_z, place_hold_lift_z_);
+              last_cmd_.lift_z = place_hold_lift_z_;
+              advance_place(PlaceSubState::OPEN);
+            }
+            break;
+          }
+          case PlaceSubState::OPEN: {
+            last_cmd_.extend_x = place_ext;
+            last_cmd_.lift_z = place_hold_lift_z_;
+            const double open_jaw = is_sky ? -0.022 : -0.042;
+            const double open_rate = is_sky ? 0.20 : 0.40;
+            last_cmd_.left_jaw = std::max(open_jaw, last_cmd_.left_jaw - open_rate * dt);
+            last_cmd_.right_jaw = std::max(open_jaw, last_cmd_.right_jaw - open_rate * dt);
+            const double open_chk = is_sky ? -0.015 : -0.032;
+            if (JointPos("left_jaw_joint", 0.0) <= open_chk &&
+                JointPos("right_jaw_joint", 0.0) <= open_chk) {
+              place_open_ticks_++;
+            } else {
+              place_open_ticks_ = 0;
+            }
+            if (place_open_ticks_ >= 5 || sub_t >= 1.1) {
+              advance_place(PlaceSubState::RAISE);
+            }
+            break;
+          }
+          case PlaceSubState::RAISE: {
+            last_cmd_.extend_x = place_ext;
+            last_cmd_.lift_z = 0.34;
+            if (JointPos("lift_joint", 0.0) >= 0.28 || sub_t >= 0.9) {
+              advance_place(PlaceSubState::RETRACT);
+            }
+            break;
+          }
+          case PlaceSubState::RETRACT: {
+            last_cmd_.extend_x = 0.0;
+            last_cmd_.lift_z = 0.34;
+            if (JointPos("extend_joint", 0.0) <= 0.05 || sub_t >= 0.9) {
+              pick_retries_ = 0;
+              task_idx_++;
+              if (enable_mustika_ && task_idx_ >= static_cast<size_t>(target_towers_ * 3)) {
+                Transition(Phase::RETREAT_CHECK_MANDATE);
+              } else {
+                Transition(Phase::DESCEND_RAMP);
+              }
+            }
+            break;
           }
         }
         break;
       }
 
       case Phase::RETREAT_CHECK_MANDATE: {
-        // Elevate mast camera to z~1.76m and orient toward both L1 towers (-41.6 deg for Red)
-        last_cmd_.lift_z = 0.72;
+        // Elevate mast camera within 1.20m limit (0.44+0.68+0.035=1.155m) toward L1 towers
+        last_cmd_.lift_z = 0.68;
         last_cmd_.cam_tilt = 0.04;
         Pose2D obs_pose{ramp_x, -1.00, TeamYaw(-0.726)};
         NavigateTo(obs_pose, FloorLevel::LEVEL1, false, dt, true, 0.20);
@@ -562,10 +713,24 @@ class TransporterNode : public RobotAgentBase {
         last_cmd_.lift_z = (elapsed < 0.8) ? 0.34 : 0.10;
         last_cmd_.extend_x = 0.0;
         if (elapsed >= 0.6) {
-          last_cmd_.wrist_roll = 0.0;
+          last_cmd_.wrist_roll += std::clamp(0.0 - last_cmd_.wrist_roll, -2.4 * dt, 2.4 * dt);
         }
         last_cmd_.cam_tilt = 0.0;
-        last_cmd_.linear_v = -0.95;
+        if (std::abs(state_.pitch) >= 0.10 && p.y < 2.85) {
+          ramp_slope_t_ += dt;
+        }
+        if (ramp_slope_t_ >= 0.45 && std::abs(state_.pitch) < 0.030 && p.y > 2.20 && !descend_anchored_) {
+          const double prev_y = p.y;
+          slam_.CorrectPoseXY(p.x, 2.82);  // driven wheels (+0.12) just reached ground at y=+2.70
+          descend_anchored_ = true;
+          p = slam_.EstimatePose();
+          RCLCPP_INFO(get_logger(), "[TR slope_anchor] descend prev_y=%.3f -> 2.820 (pitch=%.3f)",
+                      prev_y, state_.pitch);
+        }
+        const double rem = std::max(0.0, 3.25 - p.y);
+        const double max_desc = (ramp_slope_t_ > 0.05 || p.y > -0.50) ? 0.95 : 0.30;
+        const double target_v = -std::clamp(std::sqrt(2.0 * 1.1 * rem + 0.04), 0.18, max_desc);
+        last_cmd_.linear_v = std::max(target_v, last_cmd_.linear_v - 0.8 * dt);
         double err_x = ramp_x - p.x;
         double desired_yaw = -0.5 * M_PI - std::clamp(1.2 * err_x, -0.25, 0.25);
         last_cmd_.angular_w = std::clamp(2.0 * NormalizeAngle(desired_yaw - p.yaw), -0.8, 0.8);

@@ -209,7 +209,7 @@ Eigen::Isometry3d RobotAgentBase::ComputeWorldCameraTransform() const {
   double base_tilt = (role_ == RobotRole::TR) ? 0.12 : 0.18;
   double cam_tilt = base_tilt + JointPos("cam_tilt_joint", 0.0);
   double base_cam_x = (role_ == RobotRole::TR) ? 0.14 : 0.16;
-  double base_cam_z = (role_ == RobotRole::TR) ? 0.44 : 0.50;
+  double base_cam_z = (role_ == RobotRole::TR) ? (0.44 + lift) : 0.47;
 
   Eigen::Isometry3d T_w_base = Eigen::Isometry3d::Identity();
   T_w_base.translation() = Eigen::Vector3d(p.x, p.y, z_floor);
@@ -218,7 +218,7 @@ Eigen::Isometry3d RobotAgentBase::ComputeWorldCameraTransform() const {
                        Eigen::AngleAxisd(slam_.RollRad(), Eigen::Vector3d::UnitX())).toRotationMatrix();
 
   Eigen::Isometry3d T_base_cam = Eigen::Isometry3d::Identity();
-  T_base_cam.translation() = Eigen::Vector3d(base_cam_x, 0.0, base_cam_z + lift);
+  T_base_cam.translation() = Eigen::Vector3d(base_cam_x, 0.0, base_cam_z);
   T_base_cam.linear() = Eigen::AngleAxisd(cam_tilt, Eigen::Vector3d::UnitY()).toRotationMatrix();
   return T_w_base * T_base_cam;
 }

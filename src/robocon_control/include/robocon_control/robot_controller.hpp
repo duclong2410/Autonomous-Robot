@@ -101,20 +101,53 @@ class GripperClassifier {
     switch (tgt) {
       case GripTarget::OPEN: return -0.035;   // ~0.44 m wide open gap
       case GripTarget::EARTH: return 0.095;   // strong normal force against stiff 0.35 m Earth (empty ~0.095)
-      case GripTarget::SKY: return 0.145;     // strong clamp on 0.20 m Sky (empty ~0.145)
+      case GripTarget::SKY: return 0.130;     // 45 mm squeeze (~54 N/jaw) on 0.20 m Sky without excessive DART impulse (empty ~0.130)
       case GripTarget::MUSTIKA: return 0.118; // clamps Ø0.21 m Mustika securely (empty ~0.118)
     }
     return -0.02;
   }
 
+  static double BrEarthJawStroke() { return 0.092; }  // ~98 N/side ramped clamp (prevents mid-drive vertical slip at dt=0.01s)
+  static double BrSkyJawStroke() { return 0.125; }    // ~44 N/side hold through -90 deg wrist pitch (used with slow 0.12/s close)
+
   // Verify real object presence from jaw encoder separation (not open-loop timer!)
   static bool VerifyGraspFromEncoders(double left_pos, double right_pos, GripTarget expected) {
     const double avg = 0.5 * (left_pos + right_pos);
-    // If empty, jaws close all the way near TargetJawStroke (Earth 0.055, Sky 0.122)
+    // If empty, jaws close all the way near TargetJawStroke (Earth 0.095/0.045, Sky 0.145)
     if (avg > 0.150) return false;
     if (expected == GripTarget::EARTH) return avg >= -0.028 && avg <= 0.038;
-    if (expected == GripTarget::SKY) return avg >= 0.050 && avg <= 0.108;
+    if (expected == GripTarget::SKY) return avg >= 0.040 && avg <= 0.112;
     if (expected == GripTarget::MUSTIKA) return avg >= 0.065 && avg <= 0.103;
+    return false;
+  }
+
+  static bool VerifyBrEarthCentered(double left_pos, double right_pos) {
+    const double gap = 0.370 - left_pos - right_pos;
+    return gap >= 0.318 && gap <= 0.396 && std::abs(left_pos - right_pos) <= 0.035;
+  }
+};
+
+struct LowerStallTracker {
+  double prev_lj{0.0};
+  double stall_t0{-1.0};
+
+  void Reset(double cur_lj) {
+    prev_lj = cur_lj;
+    stall_t0 = -1.0;
+  }
+
+  bool Update(double sim_time, double lj, bool armed) {
+    if (!armed) {
+      prev_lj = lj;
+      stall_t0 = -1.0;
+      return false;
+    }
+    if (std::abs(lj - prev_lj) < 0.002) {
+      if (stall_t0 < 0.0) stall_t0 = sim_time;
+      return (sim_time - stall_t0) >= 0.15;
+    }
+    prev_lj = lj;
+    stall_t0 = -1.0;
     return false;
   }
 };

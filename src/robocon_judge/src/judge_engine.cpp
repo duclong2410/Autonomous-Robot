@@ -218,15 +218,23 @@ void JudgeEngine::CheckTowerProtectionAndRestore(const WorldSnapshot& snap) {
       // Rule 6.6.1 & 6.6.2: Forced Retry on touching robot(s), restore tower snapshot
       std::vector<std::string> offending;
       for (const auto& r : snap.robots) {
-        if ((r.pos.head<2>() - spot_center.head<2>()).norm() <= 0.75 && std::abs(r.pos.z() - spot_center.z()) < 0.35) {
+        if ((r.pos.head<2>() - spot_center.head<2>()).norm() <= 1.05 && std::abs(r.pos.z() - spot_center.z()) < 0.35) {
           offending.push_back(r.name);
         }
       }
-      if (offending.empty()) offending.push_back("unknown");
-      for (const auto& rn : offending) {
+      if (offending.empty()) {
+        std::string fallback_team = "neutral";
+        if (ts.spot_id.find("RED") != std::string::npos) fallback_team = "red";
+        else if (ts.spot_id.find("BLU") != std::string::npos) fallback_team = "blue";
         forced_retry_count_++;
-        Emit(snap.sim_time, TeamStr(RobotTeam(rn)), rn, ts.spot_id, "6.6.1", "FORCED_RETRY",
+        Emit(snap.sim_time, fallback_team, "unknown", ts.spot_id, "6.6.1", "FORCED_RETRY",
              "tower_intact", "restoration_required", "Tower displaced or collapsed");
+      } else {
+        for (const auto& rn : offending) {
+          forced_retry_count_++;
+          Emit(snap.sim_time, TeamStr(RobotTeam(rn)), rn, ts.spot_id, "6.6.1", "FORCED_RETRY",
+               "tower_intact", "restoration_required", "Tower displaced or collapsed");
+        }
       }
       // Restore tower state from last stable snapshot (objects restored by referee, NOT invalidated)
       ts = last_stable_towers_[ts.spot_id];

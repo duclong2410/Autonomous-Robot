@@ -1,0 +1,79 @@
+=== Red 86 & Blue 30 reloc/dock/pick ===
+/tmp/m2_red_official_86.json/br_node.log:[INFO] [1797301141.284011563] [br_node]: [BR transfer_y] reloc slam=(-3.548,-1.239)
+/tmp/m2_red_official_86.json/br_node.log:[INFO] [1797301166.024456839] [br_node]: [BR vision] Transfer target cls=1 raw=(-3.319,-1.528,0.812) center=(-3.484,-1.528) pass=0
+/tmp/m2_red_official_86.json/br_node.log:[INFO] [1797301175.904846867] [br_node]: [BR grasp] layer=0 ok=0 lift=0.204 ext=0.152 jaws=(0.092,0.092) roll=0.00 pose=(-2.810,-1.503,-3.138)
+/tmp/m2_red_official_86.json/br_node.log:[INFO] [1797301181.923603351] [br_node]: [BR vision] Transfer target cls=1 raw=(-3.571,-1.556,0.812) center=(-3.736,-1.553) pass=0
+/tmp/m2_red_official_86.json/br_node.log:[INFO] [1797301190.164947799] [br_node]: [BR grasp] layer=0 ok=0 lift=0.204 ext=0.153 jaws=(0.093,0.093) roll=0.00 pose=(-3.062,-1.532,-3.141)
+/tmp/m2_red_official_86.json/br_node.log:[INFO] [1797301202.324714567] [br_node]: [BR vision] Transfer target cls=1 raw=(-3.595,-1.533,0.812) center=(-3.760,-1.533) pass=0
+/tmp/m2_red_official_86.json/br_node.log:[INFO] [1797301211.226989580] [br_node]: [BR grasp] layer=0 ok=1 lift=0.198 ext=0.188 jaws=(0.009,0.009) roll=0.00 pose=(-3.085,-1.528,-3.140)
+/tmp/m2_red_official_86.json/br_node.log:[INFO] [1797301228.704077314] [br_node]: [BR lower_stop] layer=0 reason=target lj=0.053 cmd=0.117 hold=0.117
+/tmp/m2_blue_official_30.json/br_node.log:[INFO] [1797301330.652918682] [br_node]: [BR transfer_y] reloc slam=(3.545,-1.236)
+/tmp/m2_blue_official_30.json/br_node.log:[INFO] [1797301354.872295487] [br_node]: [BR vision] Transfer target cls=2 raw=(3.287,-1.297,0.825) center=(3.452,-1.297) pass=0
+/tmp/m2_blue_official_30.json/br_node.log:[INFO] [1797301362.154980982] [br_node]: [BR grasp] layer=0 ok=1 lift=0.198 ext=0.154 jaws=(0.010,0.010) roll=0.00 pose=(2.778,-1.299,0.000)
+/tmp/m2_blue_official_30.json/br_node.log:[INFO] [1797301377.853657364] [br_node]: [BR lower_stop] layer=0 reason=target lj=0.054 cmd=0.117 hold=0.117
+/tmp/m2_blue_official_30.json/br_node.log:[INFO] [1797301389.973135289] [br_node]: [BR vision] Transfer target cls=2 raw=(3.339,-1.502,0.827) center=(3.504,-1.502) pass=0
+/tmp/m2_blue_official_30.json/br_node.log:[INFO] [1797301410.352572282] [br_node]: [BR grasp] layer=1 ok=0 lift=0.204 ext=0.152 jaws=(0.092,0.092) roll=0.00 pose=(2.830,-1.527,0.003)
+/tmp/m2_blue_official_30.json/br_node.log:[INFO] [1797301416.873373976] [br_node]: [BR vision] Transfer target cls=2 raw=(3.575,-1.650,0.828) center=(3.740,-1.650) pass=0
+/tmp/m2_blue_official_30.json/br_node.log:[WARN] [1797301416.893416302] [br_node]: [BR pick guard] off-axis block y=-1.650 vs clamp=-1.530 (trip=1 -> re-observing)
+/tmp/m2_blue_official_30.json/br_node.log:[INFO] [1797301417.672398337] [br_node]: [BR vision] Transfer target cls=2 raw=(3.575,-1.650,0.828) center=(3.740,-1.650) pass=0
+/tmp/m2_blue_official_30.json/br_node.log:[WARN] [1797301417.692414263] [br_node]: [BR pick guard] off-axis block y=-1.650 vs clamp=-1.530 (trip=2 -> docking at clamp with sweep)
+/tmp/m2_blue_official_30.json/br_node.log:[INFO] [1797301425.934851400] [br_node]: [BR grasp] layer=1 ok=0 lift=0.204 ext=0.153 jaws=(0.092,0.092) roll=0.00 pose=(3.066,-1.537,0.000)
+/tmp/m2_blue_official_30.json/br_node.log:[INFO] [1797301435.973476240] [br_node]: [BR vision] Transfer target cls=2 raw=(3.812,-1.628,0.827) center=(3.977,-1.628) pass=0
+/tmp/m2_blue_official_30.json/br_node.log:[WARN] [1797301435.992179207] [br_node]: [BR pick guard] repeated off-axis failures (trips=3) -> aborting to DONE
+=== Red 86/Blue 30 TR ===
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301146.937196539] [tr_node]: [TR grasp] task=0 ok=1 lift=0.565 ext=0.076 wrist=-0.00 jaws=(0.012,0.012) pose=(-3.690,3.959,1.572)
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301160.236173246] [tr_node]: [TR slope_anchor] climb prev_y=-0.896 -> -0.972 (pitch=-0.029)
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301160.236244773] [tr_node]: [TR l1_reloc] dx=-0.014 pose=(-3.514,-0.972) (kept slope_anchor y)
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301163.395812488] [tr_node]: [TR lower_stop] task=0 sky=0 reason=lag_contact lj=0.075 cmd=0.015 hold=0.078
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301169.355182747] [tr_node]: [TR slope_anchor] descend prev_y=2.809 -> 2.820 (pitch=-0.030)
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301183.216348246] [tr_node]: [TR grasp] task=1 ok=1 lift=0.184 ext=0.078 wrist=-0.00 jaws=(0.009,0.009) pose=(-3.689,3.943,1.574)
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301196.756462714] [tr_node]: [TR slope_anchor] climb prev_y=-0.963 -> -0.972 (pitch=-0.030)
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301196.756515535] [tr_node]: [TR l1_reloc] dx=-0.010 pose=(-3.510,-0.972) (kept slope_anchor y)
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301199.476250276] [tr_node]: [TR lower_stop] task=1 sky=0 reason=lag_contact lj=0.075 cmd=0.036 hold=0.078
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301205.274446280] [tr_node]: [TR slope_anchor] descend prev_y=2.684 -> 2.820 (pitch=-0.029)
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301229.055476129] [tr_node]: [TR grasp] task=2 ok=1 lift=0.309 ext=0.185 wrist=-0.00 jaws=(0.088,0.088) pose=(-1.065,-4.237,-0.004)
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301260.995506591] [tr_node]: [TR slope_anchor] climb prev_y=-0.890 -> -0.972 (pitch=-0.029)
+/tmp/m2_red_official_86.json/tr_node.log:[WARN] [1797301260.995578390] [tr_node]: [TR l1_reloc_skip] dx=0.187 > 0.12 (kept slope anchor -0.972)
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301262.554788910] [tr_node]: [TR lower_stop] task=2 sky=1 reason=stall lj=0.028 cmd=0.006 hold=0.031
+/tmp/m2_red_official_86.json/tr_node.log:[INFO] [1797301269.056883976] [tr_node]: [TR slope_anchor] descend prev_y=2.778 -> 2.820 (pitch=-0.029)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301335.971337172] [tr_node]: [TR grasp] task=0 ok=1 lift=0.565 ext=0.073 wrist=0.00 jaws=(0.013,0.013) pose=(3.680,3.958,1.568)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301349.151511663] [tr_node]: [TR slope_anchor] climb prev_y=-0.904 -> -0.972 (pitch=-0.029)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301349.151553310] [tr_node]: [TR l1_reloc] dx=0.013 pose=(3.514,-0.972) (kept slope_anchor y)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301352.310970814] [tr_node]: [TR lower_stop] task=0 sky=0 reason=stall lj=0.028 cmd=0.015 hold=0.031
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301357.851816770] [tr_node]: [TR slope_anchor] descend prev_y=2.525 -> 2.820 (pitch=-0.025)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301371.392329389] [tr_node]: [TR grasp] task=1 ok=1 lift=0.184 ext=0.072 wrist=-0.00 jaws=(0.008,0.008) pose=(3.665,3.964,1.570)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301384.774001615] [tr_node]: [TR slope_anchor] climb prev_y=-0.929 -> -0.972 (pitch=-0.028)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301384.774057262] [tr_node]: [TR l1_reloc] dx=0.054 pose=(3.555,-0.972) (kept slope_anchor y)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301387.075270920] [tr_node]: [TR lower_stop] task=1 sky=0 reason=floor lj=0.025 cmd=0.078 hold=0.078
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301393.111797674] [tr_node]: [TR slope_anchor] descend prev_y=2.777 -> 2.820 (pitch=-0.030)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301419.552246304] [tr_node]: [TR grasp] task=2 ok=1 lift=0.309 ext=0.183 wrist=-0.00 jaws=(0.085,0.085) pose=(1.060,-4.160,3.140)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301451.571759723] [tr_node]: [TR slope_anchor] climb prev_y=-0.879 -> -0.972 (pitch=-0.028)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301451.571810875] [tr_node]: [TR l1_reloc] dx=0.114 pose=(3.614,-0.972) (kept slope_anchor y)
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301454.172309515] [tr_node]: [TR lower_stop] task=2 sky=1 reason=floor lj=-0.023 cmd=0.014 hold=0.014
+/tmp/m2_blue_official_30.json/tr_node.log:[INFO] [1797301460.211526961] [tr_node]: [TR slope_anchor] descend prev_y=2.576 -> 2.820 (pitch=-0.022)
+t= 95.0 br=[2.617, -1.449, 0.598, 0.038] eb01=[3.545, -1.557, 0.775]
+t= 96.0 br=[2.449, -1.446, 0.598, 0.002] eb01=[3.545, -1.557, 0.775]
+t= 97.0 br=[2.557, -1.444, 0.598, 0.061] eb01=[3.545, -1.557, 0.775]
+t= 98.0 br=[2.658, -1.434, 0.599, 0.006] eb01=[3.545, -1.557, 0.775]
+t= 99.0 br=[2.665, -1.433, 0.599, 0.003] eb01=[3.582, -1.552, 0.774]
+t=100.0 br=[2.665, -1.433, 0.599, 0.003] eb01=[3.593, -1.551, 0.793]
+t=101.0 br=[2.665, -1.433, 0.599, 0.003] eb01=[3.573, -1.551, 0.785]
+t=101.0 br=[2.665, -1.433, 0.599, 0.003] eb01=[3.574, -1.551, 0.785]
+t=102.0 br=[2.665, -1.433, 0.599, 0.003] eb01=[3.562, -1.551, 0.774]
+t=102.0 br=[2.665, -1.433, 0.599, 0.003] eb01=[3.562, -1.551, 0.774]
+t=103.0 br=[2.593, -1.434, 0.598, 0.003] eb01=[3.563, -1.551, 0.775]
+t=103.0 br=[2.568, -1.434, 0.598, 0.003] eb01=[3.563, -1.551, 0.775]
+t=104.0 br=[2.343, -1.435, 0.598, 0.003] eb01=[3.563, -1.551, 0.775]
+t=104.0 br=[2.318, -1.435, 0.599, 0.003] eb01=[3.563, -1.551, 0.775]
+t=105.0 br=[2.093, -1.435, 0.599, 0.003] eb01=[3.563, -1.551, 0.775]
+t=105.0 br=[2.068, -1.435, 0.598, 0.003] eb01=[3.563, -1.551, 0.775]
+t=106.0 br=[2.043, -1.342, 0.598, -0.651] eb01=[3.563, -1.551, 0.775]
+t=107.0 br=[1.943, -1.229, 0.598, -0.788] eb01=[3.563, -1.551, 0.775]
+t=108.0 br=[1.886, -1.219, 0.599, -0.483] eb01=[3.563, -1.551, 0.775]
+t=109.0 br=[1.874, -1.263, 0.599, -0.087] eb01=[3.563, -1.551, 0.775]
+t=110.0 br=[1.928, -1.257, 0.599, -0.215] eb01=[3.563, -1.551, 0.775]
+t=111.0 br=[2.269, -1.349, 0.598, -0.21] eb01=[3.563, -1.551, 0.775]
+t=112.0 br=[2.616, -1.41, 0.599, -0.049] eb01=[3.563, -1.551, 0.775]
+t=113.0 br=[2.852, -1.421, 0.599, 0.002] eb01=[3.563, -1.551, 0.775]
+t=114.0 br=[2.903, -1.42, 0.599, 0.0] eb01=[3.655, -1.541, 0.776]
+t=115.0 br=[2.903, -1.42, 0.599, 0.0] eb01=[3.819, -1.529, 0.775]

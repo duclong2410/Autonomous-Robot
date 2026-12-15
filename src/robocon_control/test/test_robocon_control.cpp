@@ -40,9 +40,15 @@ TEST(ControlTest, WatchdogDetectsStaleAndTilt) {
 
 TEST(ControlTest, GripperEncoderVerification) {
   EXPECT_TRUE(GripperClassifier::VerifyGraspFromEncoders(0.025, 0.025, GripTarget::EARTH));
+  EXPECT_TRUE(GripperClassifier::VerifyBrEarthCentered(0.010, 0.010));
+  EXPECT_TRUE(GripperClassifier::VerifyBrEarthCentered(0.002, 0.002));
+  EXPECT_TRUE(GripperClassifier::VerifyBrEarthCentered(-0.006, -0.006));
+  EXPECT_FALSE(GripperClassifier::VerifyBrEarthCentered(-0.042, -0.042));
+  EXPECT_FALSE(GripperClassifier::VerifyBrEarthCentered(0.045, 0.045));
   EXPECT_FALSE(GripperClassifier::VerifyGraspFromEncoders(0.055, 0.055, GripTarget::EARTH));
   EXPECT_FALSE(GripperClassifier::VerifyGraspFromEncoders(0.175, 0.175, GripTarget::EARTH));
   EXPECT_TRUE(GripperClassifier::VerifyGraspFromEncoders(0.100, 0.100, GripTarget::SKY));
+  EXPECT_TRUE(GripperClassifier::VerifyGraspFromEncoders(0.047, 0.047, GripTarget::SKY));
   EXPECT_FALSE(GripperClassifier::VerifyGraspFromEncoders(0.122, 0.122, GripTarget::SKY));
   EXPECT_TRUE(GripperClassifier::VerifyGraspFromEncoders(0.095, 0.095, GripTarget::MUSTIKA));
   EXPECT_FALSE(GripperClassifier::VerifyGraspFromEncoders(0.118, 0.118, GripTarget::MUSTIKA));
@@ -63,4 +69,15 @@ TEST(ControlTest, ClimbSequencerTransitionsCleanly) {
   c = cs.Step(4.6, 0.0, 0.0, 0.0, 0.0, 0.65);
   EXPECT_EQ(cs.Phase(), ClimbPhase::DONE);
   (void)c;
+}
+
+TEST(ControlTest, LowerStallTrackerDetectsArmedContactStall) {
+  LowerStallTracker trk;
+  trk.Reset(0.50);
+  EXPECT_FALSE(trk.Update(1.00, 0.40, false));
+  EXPECT_FALSE(trk.Update(1.20, 0.40, false));
+  EXPECT_FALSE(trk.Update(1.30, 0.12, true));
+  EXPECT_FALSE(trk.Update(1.40, 0.121, true));
+  EXPECT_TRUE(trk.Update(1.56, 0.121, true));
+  EXPECT_FALSE(trk.Update(1.60, 0.100, true));
 }

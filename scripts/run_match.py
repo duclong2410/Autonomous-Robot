@@ -151,7 +151,7 @@ def main() -> int:
     try:
         # 1. Gazebo Jetty (ODE on official arena; DART on legacy custom world)
         gz_log = open(args.output / "gz.log", "w")
-        gz_cmd = [GZ_BIN, "sim"] + (["-s"] if args.headless else []) + ["-r"]
+        gz_cmd = [GZ_BIN, "sim"] + (["-s"] if args.headless else [])
         if args.field != "official":
             gz_cmd += ["--physics-engine", DART_PLUGIN]
         gz_cmd.append(str(world_sdf))
@@ -229,6 +229,21 @@ def main() -> int:
             br_cmd, env=ros_env(br_cfg["ros_domain_id"], lib_dirs),
             stdout=open(args.output / "br_node.log", "w"), stderr=subprocess.STDOUT, start_new_session=True
         ))
+
+        # Allow ROS nodes/bridges to finish graph discovery before starting synchronized match clock
+        time.sleep(2.5)
+        for attempt in range(5):
+            unpause = subprocess.run(
+                [GZ_BIN, "service", "-s", "/world/robocon2027/control",
+                 "--reqtype", "gz.msgs.WorldControl", "--reptype", "gz.msgs.Boolean",
+                 "--timeout", "3000", "--req", "pause: false"],
+                env=gz_env, capture_output=True, text=True
+            )
+            if unpause.returncode == 0 and "true" in unpause.stdout.lower():
+                break
+            if attempt == 4:
+                raise RuntimeError(f"Failed to unpause robocon2027 world: {unpause.stdout} {unpause.stderr}")
+            time.sleep(0.5)
 
         t0 = time.monotonic()
         while True:

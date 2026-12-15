@@ -226,11 +226,11 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
       const bool is_yellow = (pixel[2] >= 130 && pixel[1] >= 130 && pixel[0] <= 90);
       if (!is_rb && !is_yellow) continue;
       const float depth = depth_m.at<float>(row, col);
-      if (!std::isfinite(depth) || depth < 0.45f || depth > 1.70f) continue;
+      if (!std::isfinite(depth) || depth < 0.28f || depth > 2.20f) continue;
       const Eigen::Vector3d world = world_from_camera * BackProject(col, row, depth, intr);
       const double x = forward_sign * (world.x() - nominal.x());
-      if (world.z() >= 0.04 && world.z() <= 0.16 &&
-          x >= -0.32 && x <= 0.22 && std::abs(world.y() - nominal.y()) <= 0.32) {
+      if (world.z() >= 0.02 && world.z() <= 0.19 &&
+          x >= -0.70 && x <= 0.70 && std::abs(world.y() - nominal.y()) <= 0.26) {
         samples.emplace_back(x, world.y());
       }
     }
@@ -247,7 +247,6 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
   std::sort(face_y.begin(), face_y.end());
   // Split into contiguous clusters separated by > 0.08 m so neighbor Sky blocks never merge
   bool found = false;
-  const bool prefer_south = (nominal.y() < -4.05);
   double best_score = 1e9;
   double best_cy = nominal.y();
   size_t c_start = 0;
@@ -259,10 +258,9 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
         const double c_low = face_y[c_start + trim];
         const double c_high = face_y[i - 1 - trim];
         const double w = c_high - c_low;
-        if (w >= 0.09 && w <= 0.24) {
+        if (w >= 0.07 && w <= 0.28) {
           const double cy = 0.5 * (c_low + c_high);
-          // Disambiguate southernmost Sky row (y=-4.25: sky_06/sky_07) from y=-3.85 under SLAM drift
-          const double score = prefer_south ? cy : std::abs(cy - nominal.y());
+          const double score = std::abs(cy - nominal.y());
           if (score < best_score) {
             best_score = score;
             best_cy = cy;
@@ -296,8 +294,8 @@ std::vector<VisionDetection> VisionPipeline::ProcessFrame(
   cv::inRange(hsv, cv::Scalar(16, 75, 60), cv::Scalar(38, 255, 255), mask_yellow);
   cv::inRange(hsv, cv::Scalar(40, 70, 35), cv::Scalar(85, 255, 220), mask_green);
 
-  // Remove yellow floor/ramp/curb pixels before morphology so the Transfer floor cannot merge with a 0.20m Sky cube
-  RejectDeckAndCurbPixels(mask_yellow, depth_m, intr, T_world_cam, 0.035, true, [](int, int) {});
+  // Reject yellow floor/ramp/curb surfaces in world Z (use >=6.0cm clearance on elevated decks so 0.64m tan-floor/curb bleed never merges with Sky)
+  RejectDeckAndCurbPixels(mask_yellow, depth_m, intr, T_world_cam, 0.060, true, [](int, int) {});
 
   for (cv::Mat* m : {&mask_red, &mask_blue, &mask_yellow, &mask_green}) {
     cv::morphologyEx(*m, *m, cv::MORPH_OPEN, k3);
