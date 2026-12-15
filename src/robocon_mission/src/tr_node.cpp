@@ -580,14 +580,16 @@ class TransporterNode : public RobotAgentBase {
         double err_yaw = NormalizeAngle(desired_yaw - p.yaw);
         const bool deck_ready = crest_anchored_ && (std::abs(state_.pitch) < 0.030) && (p.y <= -0.985);
         last_cmd_.linear_v = deck_ready ? 0.0
-                                        : (crest_anchored_ ? 0.18 : ((p.y < -0.60) ? 0.18 : 0.78));
+                                        : (crest_anchored_ ? 0.12 : ((p.y < -0.60) ? 0.18 : 0.78));
         last_cmd_.angular_w = std::clamp(2.0 * err_yaw, -0.8, 0.8);
         last_cmd_.lift_z = (tasks_[task_idx_].type == GripTarget::SKY) ? 0.36 : 0.52;
         if ((deck_ready && std::abs(state_.v_wheel) < 0.06) ||
-            (p.y <= -1.04 && std::abs(state_.pitch) < 0.040)) {
+            (p.y <= -1.005 && std::abs(state_.pitch) < 0.040)) {
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = 0.0;
           place_stop_y_ = p.y;
+          RCLCPP_INFO(get_logger(), "[TR place] task=%zu sky=%d stop_y=%.3f",
+                      task_idx_, (tasks_[task_idx_].type == GripTarget::SKY) ? 1 : 0, place_stop_y_);
           Transition(Phase::PLACE_RELEASE);
         } else if (elapsed > 15.0) {
           RCLCPP_WARN(get_logger(), "Transfer approach timed out with load still held -> releasing on Transfer");
@@ -605,8 +607,8 @@ class TransporterNode : public RobotAgentBase {
         last_cmd_.angular_w = 0.0;
         const bool is_sky = (tasks_[task_idx_].type == GripTarget::SKY);
         const double carry_lift = is_sky ? 0.36 : 0.52;
-        // Keep >=3.5cm bumper clearance even on deepest Earth grip (min extend=0.18m), targeting y=-1.46..-1.50
-        const double place_ext = is_sky ? 0.14 : std::clamp(place_stop_y_ + 1.465 - 0.300, 0.18, 0.21);
+        // Keep >=1.0cm bumper clearance even on deepest Earth grip (min extend=0.15m), targeting y=-1.42..-1.46
+        const double place_ext = is_sky ? 0.14 : std::clamp(place_stop_y_ + 1.425 - 0.300, 0.15, 0.19);
         const double sky_yaw = (team_ == Team::RED) ? -1.5708 : 1.5708;
         const double target_roll = is_sky ? sky_yaw : 0.0;
         last_cmd_.wrist_roll += std::clamp(target_roll - last_cmd_.wrist_roll, -2.4 * dt, 2.4 * dt);

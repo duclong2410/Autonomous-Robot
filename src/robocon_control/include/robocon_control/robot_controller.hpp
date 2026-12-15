@@ -108,7 +108,7 @@ class GripperClassifier {
   }
 
   static double BrEarthJawStroke() { return 0.092; }  // ~98 N/side ramped clamp (prevents mid-drive vertical slip at dt=0.01s)
-  static double BrSkyJawStroke() { return 0.125; }    // ~44 N/side hold through -90 deg wrist pitch (used with slow 0.12/s close)
+  static double BrSkyJawStroke() { return 0.134; }    // ~59 N/side hold through -90 deg wrist pitch (used with slow 0.12/s close)
 
   // Verify real object presence from jaw encoder separation (not open-loop timer!)
   static bool VerifyGraspFromEncoders(double left_pos, double right_pos, GripTarget expected) {

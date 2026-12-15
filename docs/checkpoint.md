@@ -1,10 +1,10 @@
 # Autonomous-Robot — Robocon 2027 Official Field Migration Checkpoint
 
-- **Cập nhật lúc**: 2026-12-15 09:56 (+07:00) (Progress Backup)
+- **Cập nhật lúc**: 2026-12-15 10:22 (+07:00) (Verified Red 92 & Blue 35 = 85 pts clean)
 - **Workspace**: `/home/long/orca/workspaces/Autonomous-Robot/robot-development`
 - **Branch**: `robot-development`
 - **Remote GitHub**: `https://github.com/duclong2410/Autonomous-Robot.git`
-- **Orca Run**: `run_a8a32cc88ae3` (Case C: tạm dừng Codex, Antigravity + Claude Opus 5.5 High Check-in #1..#7)
+- **Orca Run**: `run_a8a32cc88ae3` (Case C: tạm dừng Codex, Antigravity + Claude Opus 5.5 High Check-in #1..#9)
 - **Môi trường**: Ubuntu 26.04 LTS, ROS 2 Lyrical Luth (`unset RMW_IMPLEMENTATION` / FastDDS), Gazebo Jetty, NVIDIA RTX 4060
 
 ---
@@ -22,25 +22,19 @@
 - `pytest tests/`: **4/4 PASS**.
 
 ### M2 — 85-Point Tower Baseline (Earth1 + Earth2 + Sky)
-- Đã đạt các trận mô phỏng GUI (`DISPLAY=:0`, `180s` @ `RTF 1.0x`) **85 điểm sạch** (`transfer_deliveries=3`, `l1_blocks_placed=3`, `sky_blocks_on_top=1`, `failure_count=0`, `forced_retry_count=0`, `voluntary_retry_count=0`, `needs_review=false`):
-  - `m2_red_official_79`, `m2_red_official_82`, `m2_red_official_87` (85 pts sạch).
-- Các cải tiến chính đã triển khai sau các vòng Opus Check-in #3..#7:
-  - [robot_controller.hpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_control/include/robocon_control/robot_controller.hpp): `BrEarthJawStroke()=0.092`, `BrSkyJawStroke()=0.125`.
-  - [tr_node.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_mission/src/tr_node.cpp): dừng mặt phẳng trên bàn Transfer (`y <= -0.985`), giữ `place_ext >= 0.18 m` tránh vướng cản trước, chỉnh `LOWER` (`slow_thresh=0.14`, `floor_cmd=0.015`, `lag_contact > 0.022`, `timeout=3.4s`) hết rơi/nảy và hết trôi ngược dốc. `TR` giao `3/3` ổn định liên tục.
-  - [br_node.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_mission/src/br_node.cpp): vòng kín Transfer pick (`MeasureFrontFace` LiDAR + `VisionFrontRel` Sky + bù độ trôi SLAM `delta`, gating `need_sweep` theo `pick_ey_rel_`, chống lặp `pick_guard`), lọc vật tĩnh `robot_in_transfer` + timeout `8s` + gắp cụm dính, nâng cần trước `EXTEND` tầng 2 (`lift >= 0.62`), đo tầm đặt động `active_place_ext_` theo `earth1`/`earth2`, nhả áp lực `lj + 0.012` và nâng chậm đầu tầng 3 chống nghiêng tháp.
+- Đã ổn định và xác minh **85 điểm sạch trên cả hai màu áo Red và Blue** ở mô phỏng GUI (`DISPLAY=:0`, `180s` @ `RTF 1.0x`, `transfer_deliveries=3`, `l1_blocks_placed=3`, `sky_blocks_on_top=1`, `failure_count=0`, `forced_retry_count=0`, `voluntary_retry_count=0`, `needs_review=false`):
+  - `m2_red_official_92` (`Red`: **85 pts sạch**, `[TR place] stop_y=-0.989`, `[BR live_dock] fresh=1` cả 3 khối, `[BR lower_stop] layer=2 reason=target lj=0.689 wrist=-1.581`).
+  - `m2_blue_official_35` (`Blue`: **85 pts sạch**, `[TR place] stop_y=-0.988`, `[BR live_dock] fresh=1` cả 3 khối, `[BR place_ext] layer=2 d_center=0.669 ext=0.409 wrist=-1.518`, `[BR lower_stop] layer=2 reason=target lj=0.690 wrist=-1.557`).
+- Các sửa lỗi then chốt vừa hoàn tất từ Opus Check-in #8 & #9 ([opus_m2_checkin8_review.md](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/docs/plans/opus_m2_checkin8_review.md), [opus_m2_checkin9_review.md](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/docs/plans/opus_m2_checkin9_review.md)):
+  - [robot_controller.hpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_control/include/robocon_control/robot_controller.hpp): `BrEarthJawStroke()=0.092`, `BrSkyJawStroke()=0.134` (giữ chắc `Sky` `0.22 kg / I=0.01225` khi đóng chậm `0.12/s`).
+  - [tr_node.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_mission/src/tr_node.cpp): dừng mượt trên Transfer (`0.12 m/s`, siết fallback `-1.005`), nhả `place_ext` hướng `-1.425` (`[0.15, 0.19]`) không còn thả lệch xuống mép `-1.54..-1.61`.
+  - [br_node.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_mission/src/br_node.cpp): `MeasureFrontFace` cửa sổ Y `0.40` & lọc `width <= 0.40`, `|delta| <= 0.20`, thống nhất `half_off=0.175`, `need_sweep <= 0.048`, nâng chờ `pick_jaw_done_t_ + 0.10`, `yaw aim ±0.08 rad` theo sai lệch thực, dock tầng 2 ở `0.68 m` (`wrist_off=0.26`), giảm tốc 2 giai đoạn `wrist_roll` (`0.65 -> 0.25 rad/s`), và sửa `LOWER` tầng 2 (`down_rate=0.10`, `down_band=0.110`, `target=0.690`) tránh ép vỡ khối `earth2`/`Sky`.
   - [vision_pipeline.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_vision/src/vision_pipeline.cpp): `RejectDeckAndCurbPixels` (`0.060`) + unit test `test_robocon_vision`.
   - [judge_engine.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_judge/src/judge_engine.cpp): sửa quy kết đội trong `Rule 6.6.1`.
 
 ---
 
-## 2. Vấn đề còn lại trước khi chốt M2 `3/3 Red + 3/3 Blue`
-- Kết quả cặp vừa chạy (`Red 89`: 45 pts, `fr=1`; `Blue 32`: 15 pts, `fail=1`) chỉ ra **2 điểm cần sửa ngay** trong `br_node.cpp`:
-  1. `MeasureFrontFace` dùng `width > 0.42` (hẹp hơn đường chéo khối Earth `0.495 m` khi xoay góc) và `exp_y_rel` lấy từ SLAM cũ, khiến `fresh` hết hạn (`fresh=0, n=0` trên retry) -> bỏ lỡ `redock` và đo tầm `ext`. Cần nới `width <= 0.52`, dùng `pick_live_xy_` làm tâm cửa sổ Y khi đã có dữ liệu sống và nới ngưỡng lệch lên `0.40 m`.
-  2. Tỉ lệ `Sky` giữ hướng đúng qua `-90° wrist_roll` ở `BrSkyJawStroke = 0.125` cần xác minh lại trên cả `Red` và `Blue`.
-
----
-
-## 3. Lộ trình tiếp theo
-1. Sửa dứt điểm `MeasureFrontFace` / `live_dock` trong [br_node.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_mission/src/br_node.cpp) và chạy lại ma trận chứng nhận đóng băng **3/3 Red + 3/3 Blue** (`85 điểm sạch`), sau đó xin **Claude Opus 5.5 High** xác nhận **M1+M2 `PASS`**.
-2. Triển khai **M3 (`Path C` — tối ưu vô địch)**: `Sky-first` + `BR` cất tạm `Sky` cạnh `L1_RED_S`/`L1_BLU_S` (`(TeamX(-2.72), -1.95)`) + ăn thêm khối/tháp trên `L1_RED_N`/`L1_BLU_N` (110–125+ điểm).
+## 2. Trạng thái hiện tại & Lộ trình tiếp theo
+1. Đang tiến hành chạy ma trận chứng nhận đóng băng **3/3 Red + 3/3 Blue** (`Red 93..95` + `Blue 36..38`) trên đúng bản build sạch hiện tại, sau đó gửi bằng chứng cho **Claude Opus 5.5 High** xin nghiệm thu **M1+M2 `PASS`**.
+2. Triển khai **M3 (`Path C` — tối ưu vô địch 110–125+ điểm)**: chỉ kích hoạt sau khi khóa M2 và rút chu kỳ Tháp 1 `<= 120 s` (kèm các điểm sửa `C1–C6` từ Opus #8 và cổng thời gian `t <= 176 - p95(cycle) - 10s`).
 3. Triển khai **M5**: đấu đối kháng 4 robot (`Red vs Blue`), hoàn thiện cấu hình/script kết nối Server–Client từ xa, cập nhật `README.md`, hủy cron `task-4658` và nhận **Final Independent Review `PASS`** từ Claude Opus 5.5 High.

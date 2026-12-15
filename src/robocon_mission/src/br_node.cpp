@@ -60,6 +60,7 @@ class BuilderNode : public RobotAgentBase {
   bool spot_pre_staged_{false};
   bool spot_lift_ready_{false};
   double pick_act_t0_{0.0};
+  double pick_jaw_done_t_{-1.0};
   double pick_backup_t0_{-1.0};
   double ramp_flat_t0_{-1.0};
   int transfer_det_streak_{0};
@@ -92,7 +93,7 @@ class BuilderNode : public RobotAgentBase {
   std::optional<Eigen::Vector2d> MeasureFrontFace(double exp_y_rel) const {
     std::vector<Eigen::Vector2d> win;
     for (const auto& q : state_.lidar_pts_local) {
-      if (q.x() > 0.36 && q.x() < 1.40 && std::abs(q.y() - exp_y_rel) < 0.30) {
+      if (q.x() > 0.36 && q.x() < 1.40 && std::abs(q.y() - exp_y_rel) < 0.40) {
         win.push_back(q);
       }
     }
@@ -110,7 +111,7 @@ class BuilderNode : public RobotAgentBase {
     std::sort(fx.begin(), fx.end());
     std::sort(fy.begin(), fy.end());
     const double width = fy.back() - fy.front();
-    if (width < 0.22 || width > 0.42) return std::nullopt;
+    if (width < 0.22 || width > 0.40) return std::nullopt;
     return Eigen::Vector2d(fx[fx.size() / 2], 0.5 * (fy.front() + fy.back()));
   }
 
@@ -431,7 +432,7 @@ class BuilderNode : public RobotAgentBase {
                 matched_this_frame = true;
                 if (transfer_det_streak_ >= 4) {
                   Eigen::Vector2d avg = transfer_det_accum_ / static_cast<double>(transfer_det_streak_);
-                  double half_off = (cur_layer_ < 2) ? 0.165 : 0.100;
+                  double half_off = (cur_layer_ < 2) ? 0.175 : 0.100;
                   detected_pick_xy_.x() = avg.x() + ((team_ == Team::RED) ? -half_off : half_off);
                   detected_pick_xy_.y() = avg.y();
                   cur_carry_ = (cur_layer_ < 2) ? GripTarget::EARTH : GripTarget::SKY;
@@ -476,8 +477,10 @@ class BuilderNode : public RobotAgentBase {
 
       case Phase::PICK_TRANSFER_BLOCK: {
         const double dock_dist = (cur_carry_ == GripTarget::EARTH) ? 0.65 : 0.68;
+        const double base_dock_y = std::clamp(detected_pick_xy_.y(), -1.515, -1.085);
+        const bool y_clamped = pick_guard_sweep_active_ || detected_pick_xy_.y() < -1.515 || detected_pick_xy_.y() > -1.085;
         Pose2D dock{detected_pick_xy_.x() + ((team_ == Team::RED) ? dock_dist : -dock_dist),
-                    std::clamp(detected_pick_xy_.y(), -1.53, -1.07), TeamYaw(M_PI)};
+                    base_dock_y, TeamYaw(M_PI)};
         if (!pick_guard_sweep_active_ && std::abs(detected_pick_xy_.y() - dock.y) > 0.04 && !pick_docked_) {
           pick_guard_trips_++;
           last_cmd_.linear_v = 0.0;
@@ -508,19 +511,20 @@ class BuilderNode : public RobotAgentBase {
           Pose2D p = slam_.EstimatePose();
           const double c = std::cos(p.yaw), s = std::sin(p.yaw);
           const double half = (cur_carry_ == GripTarget::SKY) ? 0.100 : 0.175;
-          const Eigen::Vector2d d0 = detected_pick_xy_ - Eigen::Vector2d(p.x, p.y);
+          const Eigen::Vector2d tgt_w = (pick_live_n_ >= 3) ? pick_live_xy_ : detected_pick_xy_;
+          const Eigen::Vector2d d0 = tgt_w - Eigen::Vector2d(p.x, p.y);
           const Eigen::Vector2d exp_rel(c * d0.x() + s * d0.y(), -s * d0.x() + c * d0.y());
           std::optional<Eigen::Vector2d> rel;
           if (exp_rel.x() < 1.35) {
             if (cur_carry_ == GripTarget::EARTH) {
               if (auto f = MeasureFrontFace(exp_rel.y())) rel = Eigen::Vector2d(f->x() + half, f->y());
             } else {
-              if (auto v = VisionFrontRel(p, detected_pick_xy_, VisualClass::SKY_BLOCK)) {
+              if (auto v = VisionFrontRel(p, tgt_w, VisualClass::SKY_BLOCK)) {
                 rel = Eigen::Vector2d(v->x() + half, v->y());
               }
             }
           }
-          if (rel && (*rel - exp_rel).norm() < 0.25) {
+          if (rel && (*rel - exp_rel).norm() < 0.40) {
             const Eigen::Vector2d live(p.x + c * rel->x() - s * rel->y(), p.y + s * rel->x() + c * rel->y());
             pick_live_xy_ = pick_live_n_ ? Eigen::Vector2d(0.6 * pick_live_xy_ + 0.4 * live) : live;
             pick_rel_ = *rel;
@@ -528,9 +532,18 @@ class BuilderNode : public RobotAgentBase {
             pick_live_n_++;
           }
           if (pick_live_n_ >= 3) {
-            const Eigen::Vector2d delta = pick_live_xy_ - detected_pick_xy_;
+            Eigen::Vector2d delta = pick_live_xy_ - detected_pick_xy_;
+            if (delta.norm() > 0.20) {
+              delta *= 0.20 / delta.norm();
+            }
             dock.x += delta.x();
-            dock.y += delta.y();
+            dock.y = std::clamp(base_dock_y + delta.y(), -1.515, -1.085);
+            if (cur_carry_ == GripTarget::EARTH && std::abs(pick_live_xy_.y() - dock.y) > 0.035) {
+              const double aim_yaw = std::clamp(
+                  NormalizeAngle(std::atan2(pick_live_xy_.y() - dock.y, pick_live_xy_.x() - dock.x) - TeamYaw(M_PI)),
+                  -0.08, 0.08);
+              dock.yaw = NormalizeAngle(TeamYaw(M_PI) + aim_yaw);
+            }
           }
           const double ex = std::cos(dock.yaw) * (dock.x - p.x) + std::sin(dock.yaw) * (dock.y - p.y);
           const double ey = -std::sin(dock.yaw) * (dock.x - p.x) + std::cos(dock.yaw) * (dock.y - p.y);
@@ -541,7 +554,9 @@ class BuilderNode : public RobotAgentBase {
           if (std::abs(ex) < 0.025 && std::abs(ey) < 0.036 && std::abs(err_yaw) < 0.025 &&
               std::abs(state_.v_wheel) < 0.06 && std::abs(state_.w_wheel) < 0.06) {
             const bool fresh = pick_live_n_ >= 3 && (state_.sim_time - pick_live_t_) < 0.80;
-            if (fresh && (std::abs(pick_rel_.x() - dock_dist) > 0.03 || std::abs(pick_rel_.y()) > 0.06) &&
+            const bool dock_sat = (dock.y <= -1.514 || dock.y >= -1.086);
+            if (fresh &&
+                (std::abs(pick_rel_.x() - dock_dist) > 0.03 || (!dock_sat && std::abs(pick_rel_.y()) > 0.06)) &&
                 pick_redock_ < 2) {
               pick_redock_++;
               pick_realign_back_ = true;
@@ -550,6 +565,11 @@ class BuilderNode : public RobotAgentBase {
             pick_ext_cmd_ = fresh ? std::clamp(pick_rel_.x() - 0.32, 0.26, 0.40)
                                   : ((cur_carry_ == GripTarget::EARTH) ? 0.33 : 0.36);
             pick_ey_rel_ = fresh ? pick_rel_.y() : 0.0;
+            if (fresh && std::abs(pick_ey_rel_) > 0.048) {
+              RCLCPP_WARN(get_logger(), "[BR pick oob] layer=%d sat=%d rel=(%.3f,%.3f) live=(%.3f,%.3f)",
+                          cur_layer_, dock_sat ? 1 : 0, pick_rel_.x(), pick_rel_.y(),
+                          pick_live_xy_.x(), pick_live_xy_.y());
+            }
             const Eigen::Vector2d dlog = (pick_live_n_ >= 3) ? Eigen::Vector2d(pick_live_xy_ - detected_pick_xy_)
                                                              : Eigen::Vector2d(0.0, 0.0);
             RCLCPP_INFO(get_logger(),
@@ -561,6 +581,7 @@ class BuilderNode : public RobotAgentBase {
             pick_docked_ = true;
             pick_realign_back_ = false;
             pick_act_t0_ = state_.sim_time;
+            pick_jaw_done_t_ = -1.0;
           } else if (elapsed > 18.0) {
             RCLCPP_WARN(get_logger(), "[BR dock timeout] layer=%d ex=%.3f ey=%.3f err_yaw=%.3f -> safe retreat",
                         cur_layer_, ex, ey, err_yaw);
@@ -590,7 +611,7 @@ class BuilderNode : public RobotAgentBase {
           const double act_t = state_.sim_time - pick_act_t0_;
           const bool need_sweep = (cur_carry_ == GripTarget::EARTH &&
                                    std::abs(pick_ey_rel_) > 0.020 &&
-                                   std::abs(pick_ey_rel_) <= 0.060);
+                                   std::abs(pick_ey_rel_) <= 0.048);
           const bool sweep_left = (pick_ey_rel_ > 0.0);
           last_cmd_.linear_v = 0.0;
           last_cmd_.angular_w = 0.0;
@@ -613,12 +634,16 @@ class BuilderNode : public RobotAgentBase {
               last_cmd_.left_jaw = std::min(stroke, last_cmd_.left_jaw + jaw_rate * dt);
               last_cmd_.right_jaw = std::min(stroke, last_cmd_.right_jaw + jaw_rate * dt);
             }
+            if (last_cmd_.left_jaw >= stroke - 1e-4 && last_cmd_.right_jaw >= stroke - 1e-4 &&
+                pick_jaw_done_t_ < 0.0) {
+              pick_jaw_done_t_ = state_.sim_time;
+            }
           }
           const double carry_lift = (cur_carry_ == GripTarget::SKY) ? 0.32 : 0.26;
           // 0.14m keeps Earth strictly within judge held_by radius (<0.52m) even when slipping while clear of +0.30m chassis nose
           const double carry_ext = (cur_carry_ == GripTarget::SKY) ? 0.14 : 0.14;
           const double lift_req_actual = (cur_carry_ == GripTarget::SKY) ? 0.295 : 0.235;
-          if (act_t > 1.50) {
+          if (act_t > 1.50 && ((pick_jaw_done_t_ > 0.0 && state_.sim_time >= pick_jaw_done_t_ + 0.10) || act_t > 2.25)) {
             // Wait until smooth close preload (0.55..1.44s) finishes before lifting at <= 0.30 m/s
             last_cmd_.lift_z = std::min(carry_lift, last_cmd_.lift_z + 0.30 * dt);
             last_cmd_.wrist_roll = 0.0;
@@ -719,7 +744,8 @@ class BuilderNode : public RobotAgentBase {
         const auto& sp = spot_targets_[static_cast<size_t>(towers_done_)];
         // Diagonal 45-deg approach: stage at 1.08m standoff to finish yaw alignment well clear of placed tower,
         // then glide straight in to 0.72m dock standoff (doubles chassis clearance vs earth1/earth2 corners).
-        const double d_off = 0.72 / std::sqrt(2.0);
+        const double dock_standoff = (cur_layer_ == 2) ? 0.68 : 0.72;
+        const double d_off = dock_standoff / std::sqrt(2.0);
         const double pre_off = 1.08 / std::sqrt(2.0);
         const bool is_excl = std::abs(sp.x() - TeamX(-2.72)) < 0.2;
         const double sx = is_excl ? ((team_ == Team::RED) ? 1.0 : -1.0)
@@ -743,7 +769,9 @@ class BuilderNode : public RobotAgentBase {
             const double slew_v = (cur_layer_ == 1) ? 0.28 : 0.32;
             last_cmd_.lift_z = std::min(target_lift, last_cmd_.lift_z + slew_v * dt);
             if (cur_layer_ == 2 && JointPos("lift_joint", 0.0) >= 0.65) {
-              last_cmd_.wrist_roll = std::max(-1.5708, last_cmd_.wrist_roll - 1.0 * dt);
+              const double rem_roll = std::abs(-1.5708 - last_cmd_.wrist_roll);
+              const double roll_rate = (rem_roll < 0.28) ? 0.25 : 0.65;
+              last_cmd_.wrist_roll = std::max(-1.5708, last_cmd_.wrist_roll - roll_rate * dt);
             }
           }
           const double ready_gate = (cur_layer_ == 1) ? 0.50 : 0.78;
@@ -770,7 +798,7 @@ class BuilderNode : public RobotAgentBase {
         // Closed-loop measured placement: EXTEND -> LOWER -> OPEN_WAIT -> RAISE_CLEAR -> RETRACT_BACKUP
         if (!place_ext_measured_) {
           place_ext_measured_ = true;
-          active_place_ext_ = (cur_layer_ == 2) ? 0.45 : 0.40;
+          active_place_ext_ = (cur_layer_ == 2) ? 0.42 : 0.40;
           if (cur_layer_ >= 1) {
             const auto& sp_m = spot_targets_[static_cast<size_t>(towers_done_)];
             const Pose2D pm = slam_.EstimatePose();
@@ -778,9 +806,9 @@ class BuilderNode : public RobotAgentBase {
             double best_sp_dist = 0.45;
             const double max_z_ref = (cur_layer_ == 2) ? 1.25 : 1.05;
             const double min_z_ref = (cur_layer_ == 2) ? 0.92 : 0.62;
-            const double wrist_off = (cur_layer_ == 2) ? 0.23 : 0.32;
-            const double ext_min = (cur_layer_ == 2) ? 0.38 : 0.34;
-            const double ext_max = (cur_layer_ == 2) ? 0.46 : 0.46;
+            const double wrist_off = (cur_layer_ == 2) ? 0.26 : 0.32;
+            const double ext_min = (cur_layer_ == 2) ? 0.34 : 0.34;
+            const double ext_max = (cur_layer_ == 2) ? 0.47 : 0.46;
             for (const auto& d : latest_dets_) {
               if (d.cls != earth_cls || d.pos_world.z() < min_z_ref || d.pos_world.z() > max_z_ref ||
                   d.dims_est.maxCoeff() > 0.50) continue;
@@ -792,8 +820,9 @@ class BuilderNode : public RobotAgentBase {
                 best_sp_dist = sp_d;
                 double d_center = (est_center - Eigen::Vector2d(pm.x, pm.y)).norm();
                 active_place_ext_ = std::clamp(d_center - wrist_off, ext_min, ext_max);
-                RCLCPP_INFO(get_logger(), "[BR place_ext] layer=%d target=(%.3f,%.3f) d_center=%.3f ext=%.3f",
-                            cur_layer_, est_center.x(), est_center.y(), d_center, active_place_ext_);
+                RCLCPP_INFO(get_logger(), "[BR place_ext] layer=%d target=(%.3f,%.3f) d_center=%.3f ext=%.3f wrist=%.3f",
+                            cur_layer_, est_center.x(), est_center.y(), d_center, active_place_ext_,
+                            JointPos("wrist_roll_joint", 0.0));
               }
             }
           }
@@ -819,13 +848,15 @@ class BuilderNode : public RobotAgentBase {
               }
             } else if (cur_layer_ == 2) {
               const double target_roll = -1.5708;  // Always -90 deg pitch on both towers per Sky audit
-              last_cmd_.wrist_roll = std::max(target_roll, last_cmd_.wrist_roll - 1.0 * dt);
-              if (std::abs(JointPos("wrist_roll_joint", 0.0) - target_roll) <= 0.05) {
+              const double rem_roll = std::abs(target_roll - last_cmd_.wrist_roll);
+              const double roll_rate = (rem_roll < 0.28) ? 0.25 : 0.65;
+              last_cmd_.wrist_roll = std::max(target_roll, last_cmd_.wrist_roll - roll_rate * dt);
+              if (std::abs(JointPos("wrist_roll_joint", 0.0) - target_roll) <= 0.04) {
                 sky_roll_ticks_++;
               } else {
                 sky_roll_ticks_ = 0;
               }
-              if (sky_roll_ticks_ < 6) {
+              if (sky_roll_ticks_ < 8) {
                 last_cmd_.extend_x = 0.14;
                 last_cmd_.lift_z = 0.86;
                 break;
@@ -844,7 +875,8 @@ class BuilderNode : public RobotAgentBase {
                 }
               }
             }
-            last_cmd_.extend_x = std::min(ext_target, last_cmd_.extend_x + 0.28 * dt);
+            const double ext_rate = (cur_layer_ == 2) ? 0.18 : 0.28;
+            last_cmd_.extend_x = std::min(ext_target, last_cmd_.extend_x + ext_rate * dt);
             if (JointPos("extend_joint", 0.0) >= ext_target - 0.015 ||
                 sub_t > ((cur_layer_ == 2) ? 2.8 : 2.2)) {
               lower_hold_lift_z_ = last_cmd_.lift_z;
@@ -856,27 +888,31 @@ class BuilderNode : public RobotAgentBase {
 
           case PlaceSubState::LOWER: {
             last_cmd_.extend_x = ext_target;
-            const double target_actual = (cur_layer_ == 0) ? 0.055 : ((cur_layer_ == 1) ? 0.405 : 0.575);
-            const double floor_cmd = (cur_layer_ == 0) ? 0.02 : ((cur_layer_ == 1) ? 0.34 : 0.585);
+            const double target_actual = (cur_layer_ == 0) ? 0.055 : ((cur_layer_ == 1) ? 0.405 : 0.690);
+            const double floor_cmd = (cur_layer_ == 0) ? 0.02 : ((cur_layer_ == 1) ? 0.34 : 0.675);
             const double lj = JointPos("lift_joint", 0.0);
-            const double down_band = (cur_layer_ == 2) ? 0.075 : 0.12;
-            const double down_rate = (last_cmd_.lift_z <= target_actual + ((cur_layer_ == 2) ? 0.16 : 0.12)) ? 0.14 : 0.28;
+            const double down_band = (cur_layer_ == 2) ? 0.110 : 0.12;
+            const double down_rate = (cur_layer_ == 2) ? 0.10
+                                                       : ((last_cmd_.lift_z <= target_actual + 0.12) ? 0.14 : 0.28);
             if (lj > target_actual) {
               last_cmd_.lift_z = std::max(floor_cmd, last_cmd_.lift_z - down_rate * dt);
             }
             // Do not arm stall detection until cmd has ramped below actual joint sag and enters tight contact band
-            const bool armed = (sub_t >= 0.25 && lj <= target_actual + down_band && last_cmd_.lift_z < lj - 0.004);
-            const bool lag_contact = armed && ((lj - last_cmd_.lift_z) > 0.045);
+            const double arm_t = (cur_layer_ == 2) ? 0.35 : 0.25;
+            const bool armed = (sub_t >= arm_t && lj <= target_actual + down_band && last_cmd_.lift_z < lj - 0.004);
+            const double lag_thresh = (cur_layer_ == 2) ? 0.028 : 0.045;
+            const bool lag_contact = armed && ((lj - last_cmd_.lift_z) > lag_thresh);
             const bool stalled = lower_tracker_.Update(state_.sim_time, lj, armed) || lag_contact;
             const bool reached_target = (lj <= target_actual && sub_t >= 0.30);
             if (reached_target || stalled || sub_t >= 2.5) {
               lower_hold_lift_z_ = reached_target ? last_cmd_.lift_z
-                                                  : (lj + ((cur_layer_ == 2) ? 0.012 : 0.003));
+                                                  : (lj + ((cur_layer_ == 2) ? 0.008 : 0.003));
               const char* reason = reached_target ? "target"
                                  : (lag_contact ? "lag_contact"
                                  : (stalled ? "stall" : "timeout"));
-              RCLCPP_INFO(get_logger(), "[BR lower_stop] layer=%d reason=%s lj=%.3f cmd=%.3f hold=%.3f",
-                          cur_layer_, reason, lj, last_cmd_.lift_z, lower_hold_lift_z_);
+              RCLCPP_INFO(get_logger(), "[BR lower_stop] layer=%d reason=%s lj=%.3f cmd=%.3f hold=%.3f wrist=%.3f",
+                          cur_layer_, reason, lj, last_cmd_.lift_z, lower_hold_lift_z_,
+                          JointPos("wrist_roll_joint", 0.0));
               last_cmd_.lift_z = lower_hold_lift_z_;
               advance_sub(PlaceSubState::OPEN_WAIT);
             }
