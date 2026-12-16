@@ -21,6 +21,7 @@
 #include <tf2_ros/transform_broadcaster.h>
 #include <vision_msgs/msg/detection3_d_array.hpp>
 
+#include <deque>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -28,6 +29,15 @@
 #include <vector>
 
 namespace robocon {
+
+struct StampedPose {
+  double t{0.0};
+  Pose2D pose{};
+  double v{0.0};
+  double w{0.0};
+  double pitch{0.0};
+  double gz{0.0};
+};
 
 struct RobotSensorState {
   double sim_time{0.0};
@@ -47,9 +57,13 @@ struct RobotSensorState {
   double imu_rel_yaw{0.0};
   std::map<std::string, double> joints;
   std::vector<Eigen::Vector2d> lidar_pts_local;
+  double scan_stamp{-1.0};
+  std::deque<StampedPose> pose_history;
   cv::Mat latest_bgr;
   cv::Mat latest_depth;
   CameraIntrinsics intr;
+  double rgb_stamp{-1.0};
+  double depth_stamp{-1.0};
   double cam_stamp{-1.0};
   bool has_image{false};
   bool has_depth{false};
@@ -88,7 +102,11 @@ class RobotAgentBase : public rclcpp::Node {
   std::mutex mtx_;
 
   double JointPos(const std::string& name, double fallback = 0.0) const;
+  Eigen::Isometry3d ComputeBaseCameraTransform() const;
   Eigen::Isometry3d ComputeWorldCameraTransform() const;
+  bool InterpolatePoseAt(double stamp_s, StampedPose& out) const;
+  void ApplyPoseCorrectionXY(double new_x, double new_y);
+  void InvalidateCachedPath();
   void PublishDiagnostics(const PlannedPath& active_path);
   bool NavigateTo(const Pose2D& goal, FloorLevel lvl, bool carrying_load,
                   double dt, bool dock_final, double max_dock_v = 0.12,

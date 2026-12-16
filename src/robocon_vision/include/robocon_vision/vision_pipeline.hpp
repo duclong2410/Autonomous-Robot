@@ -118,6 +118,13 @@ class VisionPipeline {
       const Eigen::Isometry3d& world_from_camera, const Eigen::Vector2d& nominal,
       Team team, double approach_yaw = std::numeric_limits<double>::quiet_NaN());
 
+  // Sample jaw-rejected yellow pixels projected into base frame inside an axis-aligned box; returns count and median Z
+  static int SampleBaseYellowBox(
+      const cv::Mat& bgr, const cv::Mat& depth_m, const CameraIntrinsics& intr,
+      const Eigen::Isometry3d& base_from_camera,
+      double x_min, double x_max, double y_abs_max, double z_min, double z_max,
+      double* out_median_z = nullptr);
+
   // Estimate Tower status on known Building Spots from observed detections
   std::vector<TowerObservation> EstimateTowers(
       const std::vector<VisionDetection>& dets, const FieldSpec& field,

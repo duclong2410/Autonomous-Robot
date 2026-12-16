@@ -78,6 +78,22 @@ class TransporterNode : public RobotAgentBase {
   Eigen::Vector2d sky_ref_xy_{Eigen::Vector2d::Zero()};
   bool pre_docked_{false};
   int v11_stage_{0};
+  int repivot_stage_{0};
+  bool repivot_done_{false};
+  bool repivot_needs_refresh_{false};
+  double repivot_x0_{0.0};
+  double repivot_x_step2_{0.0};
+  double repivot_target_dx_{0.0};
+  double sky_last_rgb_stamp_{-1.0};
+  int sky_obs_count_{0};
+  Eigen::Vector2d sky_obs_first_{Eigen::Vector2d::Zero()};
+  int sky_recovery_count_{0};
+  int earth_realign_count_{0};
+  double sky_ret_last_scan_stamp_{-1.0};
+  bool sky_ret_has_prev_{false};
+  double sky_ret_prev_inn_{0.0};
+  bool sky_ret_x_locked_{false};
+  int sky_arc_stage_{0};
   bool retreat_cleared_{false};
   double pre_dock_t_{-1.0};
   double pre_still_t0_{-1.0};
@@ -176,6 +192,20 @@ class TransporterNode : public RobotAgentBase {
     sky_ref_valid_ = false;
     pre_docked_ = false;
     v11_stage_ = 0;
+    repivot_stage_ = 0;
+    repivot_done_ = false;
+    repivot_needs_refresh_ = false;
+    repivot_x0_ = 0.0;
+    repivot_x_step2_ = 0.0;
+    repivot_target_dx_ = 0.0;
+    sky_last_rgb_stamp_ = -1.0;
+    sky_obs_count_ = 0;
+    sky_recovery_count_ = 0;
+    sky_ret_last_scan_stamp_ = -1.0;
+    sky_ret_has_prev_ = false;
+    sky_ret_prev_inn_ = 0.0;
+    sky_ret_x_locked_ = false;
+    sky_arc_stage_ = 0;
     retreat_cleared_ = false;
     pre_dock_t_ = -1.0;
     pre_still_t0_ = -1.0;
@@ -212,7 +242,11 @@ class TransporterNode : public RobotAgentBase {
     place_open_ticks_ = 0;
     lower_tracker_.Reset(JointPos("lift_joint", 0.0));
     navigator_.Reset();
+    navigator_.SetEmptySpeed(0.95);
     navigator_.SetLoadedSpeed(0.80);
+    if (next == Phase::DONE || (next == Phase::GOTO_PICK_APPROACH && task_idx_ == 0)) {
+      RCLCPP_INFO(get_logger(), "[TR stats] task=%zu earth_realigns=%d", task_idx_, earth_realign_count_);
+    }
   }
 
   struct FaceRef {
@@ -349,9 +383,10 @@ class TransporterNode : public RobotAgentBase {
           pre_dock = {job.obj_world.x() + ((team_ == Team::RED) ? -1.20 : 1.20),
                       job.obj_world.y(), (team_ == Team::RED) ? 0.0 : M_PI};
         }
-        // Keep lift clear above lidar_link (z=0.22) during Earth approach; lift >=0.20 clears Ground Sky while turning
-        last_cmd_.lift_z = (job.type == GripTarget::SKY) ? ((v11_sky && !pre_docked_) ? 0.20 : -0.02)
-                                                         : (job.top_stacked ? 0.42 : 0.25);
+        // Keep lift clear above lidar_link (z=0.22) during Earth approach; lift >=0.20 clears Ground Sky while turning/repivoting
+        last_cmd_.lift_z = (job.type == GripTarget::SKY)
+                               ? ((v11_sky && (!pre_docked_ || repivot_stage_ > 0)) ? 0.20 : -0.02)
+                               : (job.top_stacked ? 0.42 : 0.25);
         last_cmd_.extend_x = 0.0;
         last_cmd_.wrist_roll = 0.0;
         last_cmd_.left_jaw = open_l;
@@ -359,6 +394,39 @@ class TransporterNode : public RobotAgentBase {
         last_cmd_.cam_tilt = (job.type == GripTarget::SKY) ? (v11_sky ? 0.52 : 0.25) : 0.0;
 
         if (!pre_docked_) {
+          if (v11_sky) {
+            navigator_.SetEmptySpeed(1.10);
+            // A1a: Anchor SLAM X against L1 West/East retaining wall (x=TeamX(-2.999)) on South corridor exit
+            const bool on_own_side_x = (team_ == Team::RED) ? (cur_p.x < -3.20 && cur_p.x > -4.90)
+                                                            : (cur_p.x > 3.20 && cur_p.x < 4.90);
+            if (cur_p.y > -2.80 && cur_p.y < 2.20 && on_own_side_x && std::abs(state_.w_wheel) < 0.12 &&
+                !state_.lidar_pts_local.empty()) {
+              std::vector<double> l1_x;
+              const double c = std::cos(cur_p.yaw), s = std::sin(cur_p.yaw);
+              const double wall_x = TeamX(-2.999);
+              for (const auto& pt : state_.lidar_pts_local) {
+                const double dx_world = c * pt.x() - s * pt.y();
+                const double wx = cur_p.x + dx_world;
+                const double wy = cur_p.y + s * pt.x() + c * pt.y();
+                const bool clean_wy = (wy > -2.75 && wy < -1.95) || (wy > -0.65 && wy < 2.50);
+                if (std::abs(wx - wall_x) < 0.25 && clean_wy) {
+                  l1_x.push_back(wall_x - dx_world);
+                }
+              }
+              if (l1_x.size() >= 15) {
+                std::sort(l1_x.begin(), l1_x.end());
+                const double x_true = l1_x[l1_x.size() / 2];
+                const double dx_corr = std::abs(x_true - cur_p.x);
+                if (dx_corr > 0.010 && dx_corr < 0.20) {
+                  RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 2000,
+                                       "[TR l1_x_anchor] prev_x=%.3f -> %.3f (n=%zu)",
+                                       cur_p.x, x_true, l1_x.size());
+                  slam_.CorrectPoseXY(x_true, cur_p.y);
+                  cur_p = slam_.EstimatePose();
+                }
+              }
+            }
+          }
           if (v11_sky && cur_p.y < -4.20) {
             // Anchor SLAM Y against L1 South retaining wall (y=-2.999, z=0..0.7m; outer curb is below lidar)
             if (cur_p.y < -4.40 && std::abs(cur_p.x) < 2.60 && std::abs(state_.w_wheel) < 0.25 &&
@@ -387,23 +455,44 @@ class TransporterNode : public RobotAgentBase {
             }
             const double d_north_yaw = NormalizeAngle(0.5 * M_PI - cur_p.yaw);
             if (v11_stage_ == 0) {
+              const double yaw0 = TeamYaw(0.0);
               if (std::abs(cur_p.x) > 1.70 && cur_p.y > -4.80) {
-                NavigateTo({TeamX(-1.55), -5.015, TeamYaw(0.0)},
+                NavigateTo({TeamX(-1.55), -5.015, yaw0},
                            FloorLevel::GROUND, false, dt, false, 0.75, 0.15, 0.25);
                 break;
               }
-              const double pivot_x = pre_dock.x + ((team_ == Team::RED) ? -0.12 : 0.12);
-              const bool arrived = NavigateTo({pivot_x, -5.015, TeamYaw(0.0)},
-                                              FloorLevel::GROUND, false, dt, false, 0.65, 0.035, 0.20);
-              if (arrived && cur_p.y <= -4.990 && cur_p.y >= -5.040 && std::abs(state_.v_wheel) < 0.05) {
+              const double pivot_x = pre_dock.x - TeamX(0.120) + TeamX(0.036);
+              const double ex_p = std::cos(yaw0) * (pivot_x - cur_p.x) + std::sin(yaw0) * (-5.015 - cur_p.y);
+              const double ey_p = -std::sin(yaw0) * (pivot_x - cur_p.x) + std::cos(yaw0) * (-5.015 - cur_p.y);
+              const double d_yaw0 = NormalizeAngle(yaw0 - cur_p.yaw);
+              if (std::abs(pivot_x - cur_p.x) > 0.60 || std::abs(d_yaw0) > 0.35) {
+                NavigateTo({pivot_x, -5.015, yaw0},
+                           FloorLevel::GROUND, false, dt, false, 0.65, 0.035, 0.20);
+                break;
+              }
+              if (std::abs(ex_p) <= 0.010 && cur_p.y <= -4.985 && cur_p.y >= -5.045) {
                 last_cmd_.linear_v = 0.0;
                 last_cmd_.angular_w = 0.0;
-                v11_stage_ = 1;
+                if (std::abs(state_.v_wheel) < 0.03) {
+                  v11_stage_ = 1;
+                }
+                break;
               }
+              // B1 + A1b: 1D deceleration profile over final 0.60 m followed by precision creep
+              double v_prof = (std::abs(ex_p) > 0.08)
+                                  ? std::copysign(std::clamp(std::sqrt(2.0 * 0.45 * std::abs(ex_p)), 0.025, 0.65), ex_p)
+                                  : std::clamp(1.5 * ex_p, -0.06, 0.06);
+              if (std::abs(ex_p) > 0.010 && std::abs(v_prof) < 0.025) {
+                v_prof = std::copysign(0.025, ex_p);
+              }
+              const double lat_g = std::clamp((ex_p - 0.03) / 0.20, 0.0, 1.0);
+              const double des_yaw = NormalizeAngle(yaw0 + lat_g * std::clamp(2.2 * ey_p, -0.25, 0.25));
+              last_cmd_.linear_v = v_prof;
+              last_cmd_.angular_w = std::clamp(2.4 * NormalizeAngle(des_yaw - cur_p.yaw), -0.60, 0.60);
               break;
             }
             if (v11_stage_ == 1) {
-              if (std::abs(d_north_yaw) > 0.05 || std::abs(state_.w_wheel) >= 0.06) {
+              if (std::abs(d_north_yaw) > 0.03 || std::abs(state_.w_wheel) >= 0.06) {
                 last_cmd_.linear_v = 0.0;
                 last_cmd_.angular_w = std::copysign(std::clamp(std::abs(2.2 * d_north_yaw), 0.15, 0.85), d_north_yaw);
                 break;
@@ -422,6 +511,7 @@ class TransporterNode : public RobotAgentBase {
             last_cmd_.lift_z = -0.02;
             last_cmd_.linear_v = 0.0;
             last_cmd_.angular_w = 0.0;
+            navigator_.SetEmptySpeed(0.95);
             pre_docked_ = true;
             pre_dock_t_ = state_.sim_time;
             v11_stage_ = 0;
@@ -431,6 +521,7 @@ class TransporterNode : public RobotAgentBase {
           if (NavigateTo(pre_dock, FloorLevel::GROUND, false, dt, true, 0.30, 0.05, pre_yaw_tol)) {
             last_cmd_.linear_v = 0.0;
             last_cmd_.angular_w = 0.0;
+            navigator_.SetEmptySpeed(0.95);
             pre_docked_ = true;
             pre_dock_t_ = state_.sim_time;
           }
@@ -471,6 +562,62 @@ class TransporterNode : public RobotAgentBase {
             break;
           }
         } else {
+          if (v11_sky && repivot_stage_ > 0) {
+            // A1c: One-shot symmetric re-pivot around wheel axle to cancel >4 cm sideways error
+            const double yaw0 = TeamYaw(0.0);
+            if (repivot_stage_ == 1) {
+              const double dy = NormalizeAngle(yaw0 - cur_p.yaw);
+              if (std::abs(dy) > 0.03 || std::abs(state_.w_wheel) >= 0.06) {
+                last_cmd_.linear_v = 0.0;
+                last_cmd_.angular_w = std::copysign(std::clamp(std::abs(2.2 * dy), 0.15, 0.85), dy);
+                break;
+              }
+              last_cmd_.linear_v = 0.0;
+              last_cmd_.angular_w = 0.0;
+              repivot_x_step2_ = cur_p.x;
+              repivot_stage_ = 2;
+              break;
+            }
+            if (repivot_stage_ == 2) {
+              const double target_x = repivot_x_step2_ + repivot_target_dx_;
+              const double rem_fwd = ((team_ == Team::RED) ? 1.0 : -1.0) * (target_x - cur_p.x);
+              const double dy = NormalizeAngle(yaw0 - cur_p.yaw);
+              if (std::abs(rem_fwd) <= 0.006 && std::abs(state_.v_wheel) < 0.03) {
+                last_cmd_.linear_v = 0.0;
+                last_cmd_.angular_w = 0.0;
+                repivot_stage_ = 3;
+                break;
+              }
+              double v_rp = (std::abs(rem_fwd) <= 0.006)
+                                ? 0.0
+                                : std::clamp(1.6 * rem_fwd, -0.25, 0.25);
+              if (std::abs(rem_fwd) > 0.006 && std::abs(v_rp) < 0.030) {
+                v_rp = std::copysign(0.030, rem_fwd);
+              }
+              last_cmd_.linear_v = v_rp;
+              last_cmd_.angular_w = std::clamp(2.2 * dy, -0.50, 0.50);
+              break;
+            }
+            // repivot_stage_ == 3: rotate back to +pi/2
+            const double d_north = NormalizeAngle(0.5 * M_PI - cur_p.yaw);
+            if (std::abs(d_north) > 0.03 || std::abs(state_.w_wheel) >= 0.06) {
+              last_cmd_.linear_v = 0.0;
+              last_cmd_.angular_w = std::copysign(std::clamp(std::abs(2.2 * d_north), 0.15, 0.85), d_north);
+              break;
+            }
+            last_cmd_.linear_v = 0.0;
+            last_cmd_.angular_w = 0.0;
+            last_cmd_.lift_z = -0.02;
+            repivot_stage_ = 0;
+            repivot_done_ = true;
+            repivot_needs_refresh_ = true;
+            sky_obs_count_ = 0;
+            sky_last_rgb_stamp_ = -1.0;
+            pre_dock_t_ = state_.sim_time;
+            RCLCPP_INFO(get_logger(), "[TR sky_repivot_done] t=%.2f pose=(%.3f,%.3f,%.3f) recov=%d",
+                        state_.sim_time, cur_p.x, cur_p.y, cur_p.yaw, sky_recovery_count_);
+            break;
+          }
           // Anchor ground Y against physical L1 South wall (y=-2.999, z=0.0..0.6m) to eliminate SLAM Y drift near Sky
           double y_bias = 0.0;
           bool has_wall_y = false;
@@ -504,15 +651,24 @@ class TransporterNode : public RobotAgentBase {
           const double err_sky_yaw = NormalizeAngle(dock_yaw - cur_p.yaw);
           const double ex_pre = std::cos(dock.yaw) * (dock.x - cur_p.x) + std::sin(dock.yaw) * (dock.y - cur_p.y);
           const double since_sky_pre = (pre_dock_t_ >= 0.0) ? (state_.sim_time - pre_dock_t_) : 0.0;
+          const bool need_sky_lock = !sky_ref_valid_ || repivot_needs_refresh_;
+          const bool rgb_fresh = state_.has_image && state_.has_depth &&
+                                 state_.rgb_stamp >= 0.0 && state_.depth_stamp >= 0.0 &&
+                                 std::abs(state_.rgb_stamp - state_.depth_stamp) <= 0.03 &&
+                                 (state_.sim_time - state_.rgb_stamp) <= 0.15 &&
+                                 state_.rgb_stamp != sky_last_rgb_stamp_;
           const bool sky_cam_still = !v11_sky || (std::abs(err_sky_yaw) < 0.05 &&
+                                                  std::abs(state_.v_wheel) < 0.03 &&
                                                   std::abs(state_.w_wheel) < 0.05 &&
                                                   since_sky_pre >= 0.20);
-          if ((!sky_ref_valid_ || ex_pre > 0.05) &&
+          if ((need_sky_lock || ex_pre > 0.05) &&
               (!v11_sky || JointPos("lift_joint", 0.0) <= 0.03) &&
               std::hypot(cur_p.x - job.obj_world.x(), cur_p.y - job.obj_world.y()) < 1.60 &&
               sky_cam_still &&
+              (!v11_sky || rgb_fresh) &&
               std::abs(err_sky_yaw) < 0.20 &&
               std::abs(state_.w_wheel) < 0.40) {
+            if (v11_sky) sky_last_rgb_stamp_ = state_.rgb_stamp;
             auto T_wc = ComputeWorldCameraTransform();
             if (has_wall_y) T_wc.translation().y() += y_bias;
             const auto reference = VisionPipeline::LocateGroundSky(
@@ -522,17 +678,60 @@ class TransporterNode : public RobotAgentBase {
             if (reference) {
               const double ref_slam_y = reference->y() - (has_wall_y ? y_bias : 0.0);
               const Eigen::Vector2d ref_slam(reference->x(), ref_slam_y);
-              if (!sky_ref_valid_) {
-                sky_ref_xy_ = ref_slam;
-                sky_ref_valid_ = true;
-                RCLCPP_INFO(get_logger(), "[TR sky_ref] task=%zu block=(%.3f,%.3f) slam_y=%.3f wall_ybias=%.3f",
-                            task_idx_, reference->x(), reference->y(), ref_slam_y, y_bias);
+              if (v11_sky && need_sky_lock) {
+                if (sky_obs_count_ == 0) {
+                  sky_obs_first_ = ref_slam;
+                  sky_obs_count_ = 1;
+                } else if (std::abs(ref_slam.x() - sky_obs_first_.x()) <= 0.010 &&
+                           std::abs(ref_slam.y() - sky_obs_first_.y()) <= 0.015) {
+                  const Eigen::Vector2d mean_ref = 0.5 * (sky_obs_first_ + ref_slam);
+                  sky_obs_count_ = 0;
+                  const bool first_sky_lock = !sky_ref_valid_;
+                  sky_ref_xy_ = mean_ref;
+                  sky_ref_valid_ = true;
+                  const bool refreshed = !first_sky_lock && repivot_needs_refresh_;
+                  repivot_needs_refresh_ = false;
+                  dock = Pose2D{sky_ref_xy_.x(), std::clamp(sky_ref_xy_.y() - 0.40, -5.10, -5.00), dock_yaw};
+                  const double ex_init = std::cos(dock.yaw) * (dock.x - cur_p.x) + std::sin(dock.yaw) * (dock.y - cur_p.y);
+                  const double ey_init = -std::sin(dock.yaw) * (dock.x - cur_p.x) + std::cos(dock.yaw) * (dock.y - cur_p.y);
+                  RCLCPP_INFO(get_logger(),
+                              "[TR sky_ref] t=%.2f task=%zu refresh=%d recov=%d block=(%.3f,%.3f) slam_y=%.3f wall_ybias=%.3f pose=(%.3f,%.3f,%.3f) ex=%.3f ey=%.3f",
+                              state_.sim_time, task_idx_, refreshed ? 1 : 0, sky_recovery_count_,
+                              mean_ref.x(), ref_slam.y() + (has_wall_y ? y_bias : 0.0),
+                              mean_ref.y(), y_bias, cur_p.x, cur_p.y, cur_p.yaw, ex_init, ey_init);
+                  if (first_sky_lock && !repivot_done_ && std::abs(ey_init) > 0.040) {
+                    sky_recovery_count_++;
+                    repivot_x0_ = cur_p.x;
+                    repivot_target_dx_ = dock.x - cur_p.x;
+                    repivot_stage_ = 1;
+                    last_cmd_.linear_v = 0.0;
+                    last_cmd_.angular_w = 0.0;
+                    last_cmd_.lift_z = 0.20;
+                    break;
+                  }
+                } else {
+                  sky_obs_first_ = ref_slam;
+                  sky_obs_count_ = 1;
+                }
               } else {
-                sky_ref_xy_ = 0.70 * sky_ref_xy_ + 0.30 * ref_slam;
+                const bool first_sky_lock = !sky_ref_valid_;
+                if (first_sky_lock) {
+                  sky_ref_xy_ = ref_slam;
+                  sky_ref_valid_ = true;
+                } else {
+                  sky_ref_xy_ = 0.70 * sky_ref_xy_ + 0.30 * ref_slam;
+                  repivot_needs_refresh_ = false;
+                }
+                dock = v11_sky
+                           ? Pose2D{sky_ref_xy_.x(), std::clamp(sky_ref_xy_.y() - 0.40, -5.10, -5.00), dock_yaw}
+                           : Pose2D{sky_ref_xy_.x() + ((team_ == Team::RED) ? -0.70 : 0.70), sky_ref_xy_.y(), dock_yaw};
+                if (first_sky_lock) {
+                  const double ex_init = std::cos(dock.yaw) * (dock.x - cur_p.x) + std::sin(dock.yaw) * (dock.y - cur_p.y);
+                  const double ey_init = -std::sin(dock.yaw) * (dock.x - cur_p.x) + std::cos(dock.yaw) * (dock.y - cur_p.y);
+                  RCLCPP_INFO(get_logger(), "[TR sky_ref] t=%.2f task=%zu block=(%.3f,%.3f) slam_y=%.3f wall_ybias=%.3f ex=%.3f ey=%.3f",
+                              state_.sim_time, task_idx_, reference->x(), reference->y(), ref_slam_y, y_bias, ex_init, ey_init);
+                }
               }
-              dock = v11_sky
-                         ? Pose2D{sky_ref_xy_.x(), std::clamp(sky_ref_xy_.y() - 0.40, -5.10, -5.00), dock_yaw}
-                         : Pose2D{sky_ref_xy_.x() + ((team_ == Team::RED) ? -0.70 : 0.70), sky_ref_xy_.y(), dock_yaw};
             } else if (!sky_ref_valid_) {
               static double last_sky_dbg = -10.0;
               if (state_.sim_time - last_sky_dbg >= 2.0) {
@@ -543,7 +742,15 @@ class TransporterNode : public RobotAgentBase {
               }
             }
           }
-          if (!sky_ref_valid_ && since_sky_pre < 4.5) {
+          if ((!sky_ref_valid_ || repivot_needs_refresh_) && (v11_sky || since_sky_pre < 4.5)) {
+            if (v11_sky && since_sky_pre >= 6.0) {
+              RCLCPP_ERROR(get_logger(), "[TR sky_ref_missing] persistent missing reference (since=%.2f) -> stopping safely",
+                           since_sky_pre);
+              last_cmd_.linear_v = 0.0;
+              last_cmd_.angular_w = 0.0;
+              Transition(Phase::DONE);
+              break;
+            }
             last_cmd_.linear_v = 0.0;
             last_cmd_.angular_w = std::clamp(2.5 * err_sky_yaw, -0.60, 0.60);
             break;
@@ -594,8 +801,19 @@ class TransporterNode : public RobotAgentBase {
 
         const bool earth_obs_ready = (job.type != GripTarget::EARTH) || (earth_ref_valid_ && earth_ref2_done_) ||
                                      (pre_dock_t_ >= 0.0 && (state_.sim_time - pre_dock_t_) > 6.0);
-        const bool sky_obs_ready = (job.type != GripTarget::SKY) || sky_ref_valid_ ||
-                                   (pre_dock_t_ >= 0.0 && (state_.sim_time - pre_dock_t_) > 5.0);
+        const bool sky_obs_ready = (job.type != GripTarget::SKY) ||
+                                   (v11_sky ? (sky_ref_valid_ && !repivot_needs_refresh_)
+                                            : (sky_ref_valid_ || (pre_dock_t_ >= 0.0 && (state_.sim_time - pre_dock_t_) > 5.0)));
+        if (v11_sky && !repivot_done_ && ex < 0.04 && std::abs(ey) >= ey_tol) {
+          sky_recovery_count_++;
+          repivot_x0_ = cur_p.x;
+          repivot_target_dx_ = dock.x - cur_p.x;
+          repivot_stage_ = 1;
+          last_cmd_.linear_v = 0.0;
+          last_cmd_.angular_w = 0.0;
+          last_cmd_.lift_z = 0.20;
+          break;
+        }
         if (earth_obs_ready && sky_obs_ready && std::abs(ex) < pos_tol && std::abs(ey) < ey_tol && std::abs(err_yaw) < yaw_tol &&
             std::abs(state_.v_wheel) < 0.06 && std::abs(state_.w_wheel) < 0.06) {
           last_cmd_.linear_v = 0.0;
@@ -607,8 +825,9 @@ class TransporterNode : public RobotAgentBase {
           last_cmd_.angular_w = std::copysign(std::clamp(std::abs(2.4 * err_yaw), 0.10, 0.70), err_yaw);
         } else {
           if (!tr_realign_back_ && ex < 0.04 && std::abs(ey) >= ey_tol &&
-              (!v11_sky || cur_p.y > -5.12)) {
+              (!v11_sky || (repivot_done_ && cur_p.y > -5.12))) {
             tr_realign_back_ = true;
+            if (job.type == GripTarget::EARTH) earth_realign_count_++;
           }
           if (tr_realign_back_) {
             last_cmd_.linear_v = -0.22;
@@ -781,7 +1000,7 @@ class TransporterNode : public RobotAgentBase {
       case Phase::GOTO_RAMP_BOTTOM: {
         const bool is_sky = (tasks_[task_idx_].type == GripTarget::SKY);
         const double lift_tgt = is_sky ? 0.36 : EarthCarryLift(slam_.EstimatePose().y);
-        navigator_.SetLoadedSpeed(is_sky ? 0.95 : 0.80);
+        navigator_.SetLoadedSpeed(is_sky ? 1.10 : 0.80);
         last_cmd_.lift_z += std::clamp(lift_tgt - last_cmd_.lift_z, -0.15 * dt, 0.15 * dt);
         const double w_prev = last_cmd_.angular_w;
         if (is_sky) {
@@ -790,17 +1009,119 @@ class TransporterNode : public RobotAgentBase {
         } else {
           last_cmd_.wrist_roll = 0.0;
         }
-        const Pose2D ramp_top_entry{ramp_x, 3.55, -0.5 * M_PI};
+        if (is_sky && sky_arc_stage_ == 0 && !sky_ret_x_locked_ && state_.scan_stamp != sky_ret_last_scan_stamp_) {
+          StampedPose sp_scan;
+          if (InterpolatePoseAt(state_.scan_stamp, sp_scan)) {
+            sky_ret_last_scan_stamp_ = state_.scan_stamp;
+            const Pose2D& ps = sp_scan.pose;
+            const double d_yaw = std::abs(NormalizeAngle(0.5 * M_PI - ps.yaw));
+            const bool motion_ok = std::abs(ps.x) >= 4.30 && std::abs(ps.x) <= 5.05 &&
+                                   ps.y >= -2.90 && ps.y <= -1.20 && d_yaw < 0.12 &&
+                                   std::abs(sp_scan.w) < 0.10 && std::abs(sp_scan.pitch) < 0.04 &&
+                                   std::abs(state_.w_wheel) < 0.10 && std::abs(state_.pitch) < 0.04;
+            if (motion_ok && !state_.lidar_pts_local.empty()) {
+              const double wall_x = TeamX(-3.9954);
+              const double c = std::cos(ps.yaw), s = std::sin(ps.yaw);
+              struct WallHit { double inn; double wy; };
+              std::vector<WallHit> hits;
+              std::vector<double> inns;
+              for (const auto& pt : state_.lidar_pts_local) {
+                const double wx = ps.x + c * pt.x() - s * pt.y();
+                const double wy = ps.y + s * pt.x() + c * pt.y();
+                if (wy >= -1.72 && wy <= -0.88 && std::abs(wx - wall_x) <= 0.23) {
+                  hits.push_back({wall_x - wx, wy});
+                  inns.push_back(wall_x - wx);
+                }
+              }
+              if (inns.size() >= 12) {
+                std::sort(inns.begin(), inns.end());
+                const double med_inn = inns[inns.size() / 2];
+                int inliers = 0;
+                double wy_min = 1e9, wy_max = -1e9;
+                for (const auto& h : hits) {
+                  if (std::abs(h.inn - med_inn) <= 0.020) {
+                    inliers++;
+                    wy_min = std::min(wy_min, h.wy);
+                    wy_max = std::max(wy_max, h.wy);
+                  }
+                }
+                const double span = wy_max - wy_min;
+                if (inliers >= 12 && span >= 0.30 && std::abs(med_inn) > 0.010 && std::abs(med_inn) <= 0.20) {
+                  if (sky_ret_has_prev_ && std::abs(med_inn - sky_ret_prev_inn_) <= 0.015) {
+                    const double dx_apply = 0.5 * (sky_ret_prev_inn_ + med_inn);
+                    const Pose2D cur_now = slam_.EstimatePose();
+                    ApplyPoseCorrectionXY(cur_now.x + dx_apply, cur_now.y);
+                    InvalidateCachedPath();
+                    sky_ret_x_locked_ = true;
+                    sky_ret_has_prev_ = false;
+                    RCLCPP_INFO(get_logger(),
+                                "[TR sky_ret_x_anchor] t=%.2f dx=%.4f pose=(%.3f,%.3f)->(%.3f,%.3f) inliers=%d span=%.2f",
+                                state_.sim_time, dx_apply, cur_now.x, cur_now.y, cur_now.x + dx_apply, cur_now.y,
+                                inliers, span);
+                  } else {
+                    sky_ret_prev_inn_ = med_inn;
+                    sky_ret_has_prev_ = true;
+                  }
+                } else {
+                  sky_ret_has_prev_ = false;
+                }
+              } else {
+                sky_ret_has_prev_ = false;
+              }
+            }
+          }
+        }
         const Pose2D pb = slam_.EstimatePose();
+        if (is_sky) {
+          // B3: Sky ramp-bottom constant-curvature half-circle around (TeamX(-3.90), 3.55), R=0.40
+          if (sky_arc_stage_ == 0) {
+            if (pb.y >= 3.00 && std::abs(pb.x - TeamX(-4.30)) <= 0.22) {
+              sky_arc_stage_ = 1;
+            } else {
+              NavigateTo({TeamX(-4.30), 3.30, 0.5 * M_PI}, FloorLevel::GROUND, true, dt, false, 1.10, 0.22, 0.25);
+              last_cmd_.angular_w = std::clamp(last_cmd_.angular_w, -1.25, 1.25);
+              last_cmd_.linear_v = std::clamp(last_cmd_.linear_v, -0.35, 1.10);
+              break;
+            }
+          }
+          if (sky_arc_stage_ == 1) {
+            if (pb.y >= 3.50) {
+              sky_arc_stage_ = 2;
+            } else {
+              const double des_yaw = NormalizeAngle(0.5 * M_PI + std::clamp(1.8 * (pb.x - TeamX(-4.30)), -0.35, 0.35));
+              last_cmd_.linear_v = 0.55;
+              last_cmd_.angular_w = std::clamp(2.4 * NormalizeAngle(des_yaw - pb.yaw), -0.90, 0.90);
+              break;
+            }
+          }
+          const double cx = TeamX(-3.90), cy = 3.55;
+          const double phi = std::atan2(pb.y - cy, pb.x - cx);
+          const double rad = std::hypot(pb.x - cx, pb.y - cy);
+          const double radial_trim = std::clamp(2.5 * (rad - 0.40), -0.35, 0.35);
+          const double des_yaw = (team_ == Team::RED)
+                                     ? NormalizeAngle(phi - 0.5 * M_PI - radial_trim)
+                                     : NormalizeAngle(phi + 0.5 * M_PI + radial_trim);
+          const double w_ff = (team_ == Team::RED) ? -1.125 : 1.125;
+          last_cmd_.linear_v = 0.45;
+          last_cmd_.angular_w = std::clamp(w_ff + 2.0 * NormalizeAngle(des_yaw - pb.yaw), -1.45, 1.45);
+          const bool past_top = (team_ == Team::RED) ? (pb.x > cx) : (pb.x < cx);
+          if (past_top && pb.y <= 3.62) {
+            const double end_yaw_err = std::abs(NormalizeAngle(-0.5 * M_PI - pb.yaw));
+            if (end_yaw_err < 0.06) {
+              Transition(Phase::CLIMB_RAMP_TO_TRANSFER);
+            } else if (end_yaw_err < 0.30 || pb.y <= 3.45) {
+              Transition(Phase::ALIGN_RAMP);
+            }
+          }
+          break;
+        }
+        const Pose2D ramp_top_entry{ramp_x, 3.55, -0.5 * M_PI};
         // Within 0.30 m (once backup coast < 0.15 m/s, or Sky slow approach): pivot in ALIGN_RAMP.
         if (std::hypot(pb.x - ramp_top_entry.x, pb.y - ramp_top_entry.y) < 0.30 &&
-            (is_sky || std::abs(state_.v_wheel) < 0.15)) {
+            std::abs(state_.v_wheel) < 0.15) {
           Transition(Phase::ALIGN_RAMP);
         } else if (NavigateTo(ramp_top_entry, FloorLevel::GROUND, true, dt, true, 0.35, 0.07, 0.08)) {
           Transition(Phase::ALIGN_RAMP);
-        } else if (is_sky) {
-          last_cmd_.angular_w = std::clamp(last_cmd_.angular_w, -1.25, 1.25);
-          last_cmd_.linear_v = std::clamp(last_cmd_.linear_v, -0.35, 0.95);
         } else {
           last_cmd_.angular_w = std::clamp(last_cmd_.angular_w, -0.60, 0.60);
           last_cmd_.angular_w = std::clamp(last_cmd_.angular_w, w_prev - 1.5 * dt, w_prev + 1.5 * dt);
@@ -823,7 +1144,7 @@ class TransporterNode : public RobotAgentBase {
         }
         const double w_prev = last_cmd_.angular_w;
         last_cmd_.linear_v += std::clamp(0.0 - last_cmd_.linear_v, -0.9 * dt, 0.9 * dt);
-        const double w_cap = is_sky_al ? 0.65 : 0.75;
+        const double w_cap = is_sky_al ? 0.90 : 0.75;
         last_cmd_.angular_w = (std::abs(state_.v_wheel) > 0.15)
                                   ? 0.0
                                   : std::clamp(2.2 * yaw_error, -w_cap, w_cap);
@@ -863,7 +1184,7 @@ class TransporterNode : public RobotAgentBase {
             if (auto est = EstimateTransferTruePose(p)) {
               const double dx = std::abs(est->x() - p.x);
               if (dx < 0.12) {
-                slam_.CorrectPoseXY(est->x(), p.y);
+                ApplyPoseCorrectionXY(est->x(), p.y);
                 l1_relocalized_ = true;
                 RCLCPP_INFO(get_logger(), "[TR l1_reloc] dx=%.3f pose=(%.3f,%.3f) (kept slope_anchor y)",
                             est->x() - p.x, est->x(), p.y);
@@ -884,7 +1205,7 @@ class TransporterNode : public RobotAgentBase {
         const bool stk = StackJob();
         const double v_climb = stk ? ((p.y > 2.55) ? 0.42 : 0.72) : 0.78;
         last_cmd_.linear_v = deck_ready ? 0.0
-                                        : (crest_anchored_ ? 0.12 : ((p.y < -0.60) ? 0.18 : v_climb));
+                                        : (crest_anchored_ ? 0.12 : ((p.y < -0.60) ? (stk ? 0.18 : 0.28) : v_climb));
         last_cmd_.angular_w = std::clamp(2.0 * err_yaw, -0.8, 0.8);
         const double lt = (tasks_[task_idx_].type == GripTarget::SKY) ? 0.36 : EarthCarryLift(p.y);
         last_cmd_.lift_z += stk ? std::clamp(lt - last_cmd_.lift_z, -0.20 * dt, 0.20 * dt) : (lt - last_cmd_.lift_z);
@@ -1124,7 +1445,7 @@ class TransporterNode : public RobotAgentBase {
         Pose2D p = slam_.EstimatePose();
         if (!retreat_cleared_) {
           if (p.y < -0.15) {
-            last_cmd_.linear_v = -0.45;
+            last_cmd_.linear_v = -0.60;
             last_cmd_.angular_w = std::clamp(2.0 * NormalizeAngle(-0.5 * M_PI - p.yaw), -0.5, 0.5);
             break;
           }

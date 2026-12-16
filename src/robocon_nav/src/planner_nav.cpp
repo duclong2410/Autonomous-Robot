@@ -102,8 +102,10 @@ void LayeredCostmap::Build(const FieldSpec& field, Team team, RobotRole role, Fl
     MarkBox(-3.0 - rob_r, 3.0 + rob_r, -3.0 - rob_r, 3.0 + rob_r, 255);
     double rx0 = (team == Team::RED) ? -4.0 : 3.0;
     double rx1 = (team == Team::RED) ? -3.0 : 4.0;
-    // Elevated Ramp/Transfer/Stairs side envelope blocked with 0.48m outer clearance so TR/BR never clip the ramp curb on return
-    MarkBox(rx0 - 0.48, rx1 + 0.44, -3.85, 2.70 + 0.15, 255);
+    // Elevated Ramp/Transfer/Stairs side envelope blocked symmetrically (0.48m outer, 0.44m inner)
+    const double pad_l = (team == Team::RED) ? 0.48 : 0.44;
+    const double pad_r = (team == Team::RED) ? 0.44 : 0.48;
+    MarkBox(rx0 - pad_l, rx1 + pad_r, -3.85, 2.70 + 0.15, 255);
     if (role == RobotRole::TR || allow_ground_ramp) {
       // North ramp apron (y in [2.65, 3.80]) is clear to align at (ramp_x, 3.25)
       MarkBox(rx0 + 0.10, rx1 - 0.10, 2.65, 3.70, 0);

@@ -1,83 +1,51 @@
-# Autonomous-Robot — Robocon 2027 Competition Development Checkpoint
+# Project Checkpoint — ABU Robocon 2027 Autonomous Robot
 
-- **Cập nhật lúc**: 2026-12-15 21:12 (+07:00) (Pause Checkpoint + GitHub Progress Backup theo yêu cầu người dùng)
-- **Workspace**: `/home/long/orca/workspaces/Autonomous-Robot/robot-development`
-- **Branch / Remote**: `robot-development` → `https://github.com/duclong2410/Autonomous-Robot.git`
-- **Môi trường**: Ubuntu 26.04 LTS, ROS 2 Lyrical Luth (`unset RMW_IMPLEMENTATION` hoặc `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`), Gazebo Jetty, NVIDIA RTX 4060
+**Timestamp:** 2026-12-16 15:18 ICT (`branch robot-development`, paused for rest)  
+**Workflow Role Assignment (Updated 2026-12-16):**
+- **Technical Lead / Planner / Reviewer:** GPT-6.3 Astra High (`codex`, `gpt-6.3-astra`, effort `high`, read-only on product code; active Orca terminal `term_9ca6f019-f5c2-4d1f-b518-58f28b8f2ade`)
+- **Coordinator & Sole Implementer/Tester:** Antigravity
+- **Claude Opus 5.5 High:** Standby fallback (`term_efce0ede-3f1f-426f-957e-ecb36a03f60b`)
+- **Sol:** Disabled
+- **M4 (Instructor Simulation Server):** Postponed until explicitly requested
 
----
+## 1. Completed & Verified Baseline
+- **G1–G4 Approved:** G4 `B-S2` passed 6 consecutive matches (3 Red + 3 Blue @ 125 pts, `0` failures/forced retries).
+- **Rulebook V1.1 Audit Completed:** Saved in [docs/rulebook_compliance.md](rulebook_compliance.md) and [docs/competition_strategy_rules.md](competition_strategy_rules.md) (§4 synced to `C2`, `C4`, `M3-0` `5+5` exit gate, `M3-1` order).
+- **Handover to GPT-6.3 Astra High Completed:**
+  - Archived Opus's prior M3-0/M3-1 decisions in [docs/plans/opus_m3_0_m3_1_decisions.md](plans/opus_m3_0_m3_1_decisions.md).
+  - Astra reviewed `/tmp/m3_0_red_13/` (`85 pts`) vs `red_12` (`125 pts`), caught BR's false positive pickup (`sky_10` stayed on Transfer for all 212 samples), and issued 5 first-time-right engineering fixes in [docs/plans/astra_m3_0_red_13_review.md](plans/astra_m3_0_red_13_review.md).
+- **Implemented `red_14` Engineering Fixes:**
+  1. `NavLimits::v_empty` restored to `0.95` with `LocalNavigator::SetEmptySpeed(v)` (`1.10` only for TR stack `v11` Sky empty approach); TR default `eff_yield` restored to `5.5s` (`planner_nav.hpp`, `tr_node.cpp`). Ramp inflation bounds mirrored symmetrically for Red/Blue (`planner_nav.cpp`).
+  2. TR Sky `pivot_x` mirror compensation (`pre_dock.x - TeamX(0.120) + TeamX(0.036)`), stationary 2-frame RGB-D lock (independent `rgb_stamp`/`depth_stamp` skew `<=0.03s`, age `<=0.15s`), no blind timeout close, and scan-time interpolated outer Transfer wall X anchor (`TeamX(-3.9954)`) before ramp approach (`mission_fsm.hpp`, `mission_base.cpp`, `tr_node.cpp`).
+  3. BR actual Sky acquisition in `PICK_TRANSFER_BLOCK` (`<=0.020 m` lateral / `|fwd-0.68|<=0.030 m` at rest, real jaw preload without `act_t` bypasses, `lift>=0.240`, tighter jaw band `[0.180, 0.218]` sustained `0.10s`, rising yellow RGB-D patch witness via `VisionPipeline::SampleBaseYellowBox`, resting-deck veto) (`vision_pipeline.hpp/.cpp`, `br_node.cpp`).
+  4. BR Sky `RelocalizeFromL2Walls` rewrite using scan-time interpolated poses (`<=0.04s` bracket, age `<=0.12s`, motion-gated `|w|,|gz|<=0.12, |v|<=0.25, |pitch|<=0.04`), near-corner bounds, 2-scan agreement, independent X/Y latches (`mission_base.cpp`, `br_node.cpp`).
+  5. BR Sky `GOTO_SPOT_BUILD` local axle-coordinate branch (`P`/`G` waypoints, live corridor obstacle check + planned fallback, transit lift/wrist prep, decoupled `2.8s` extension watchdog) (`br_node.cpp`).
 
-## 0. Chỉ thị & Quy tắc đang áp dụng
-1. **MASTER DIRECTIVE — FIRST-TIME-RIGHT & CHAMPIONSHIP OPTIMIZATION + CLAUDE-LED WORKFLOW**:
-   - **Tạm hoãn M4** (Instructor Simulation Server) cho đến khi có yêu cầu mới.
-   - **Claude Opus 5.5 High** (read-only technical lead / independent reviewer): terminal Orca `term_ffdc6118-5b28-4873-b3c6-1a346465a8b2` (không dùng Codex trừ khi được phép).
-   - Giao tiếp nội bộ giữa agent bằng **tiếng Anh**; báo cáo cho người dùng bằng **tiếng Việt** ngắn gọn, dựa trên bằng chứng thực tế.
-   - Mọi mô phỏng và subprocess bắt buộc có wall-clock timeout tường minh (`timeout` + `--wall-timeout` + `NotificationTimeoutSeconds`); không sửa vật lý/mesh sân (`sim/models/robocon2027_field`), không dùng ground truth cho điều khiển robot hay giao tiếp TR↔BR trái luật.
-2. **Lộ trình tuần tự đã khóa với Opus 5.5 High**:
-   - `G1..G4`: **DONE** (`6/6` GUI @ 125 pts, `fail=fr=vr=0`, Opus PASS).
-   - **`M3-0` Compliance Hotfix (`C1–C9`)**: Đang hoàn tất bước cuối trên `--sky-layout v11` (đã đạt `0` failure, `0` forced retry, `85 pts`, TR gắp & giao Sky `v11` thành công; chỉ cần rút ~5–8s chu trình Sky để BR đặt Sky lên tháp trước 180s).
-   - **`M3-1`**: `I-SKY` nhận diện hướng Sky bicolor (`bicolor` Visual), ưu tiên Shared (`FAQ 6e`), lật Sky tại chỗ 180° khi đối thủ úp ngược.
-   - **`M3-2`**: Tối ưu chu trình & khay 3 khối `O4` hướng tới **`S-170`** (`L1_S` + `L1_N` ≤ 176s, `O1` SE Storage).
-   - **`M3-3`**: Leo tường đứng 300 mm lên L2 (`A7-b`) + `S-170M` / `S-420` Mustika.
-   - **`M5`**: 3 trận GUI 2v2 (`--robots both`) + **Final Independent Opus Review PASS**.
+## 2. Build, Unit Tests & Geometry/Compliance Checks (Current Code)
+- **Colcon build:** `robocon_nav`, `robocon_vision`, `robocon_mission` built cleanly (`0` new compiler warnings).
+- **C++ unit tests (`colcon test` across all 6 packages):** **44/44 PASS** (`0` errors, `0` failures, `0` skipped — includes new `SampleBaseYellowBoxRejectsJawsAndDetectsLift` and `TestPoseHistoryAndMirror`).
+- **Pytest (`pytest tests/`):** **4/4 PASS**.
+- **FK & Arena/Block Checks:**
+  - Parent-tree BR FK (`upper_jaw` mounted on `extend_link`, unrolled; `lift<=0.605`): max height **`1.175 m <= 1.18 m`**.
+  - World blocks (`/tmp/m3_0_red_14/world.sdf`): 40 Earth (`0.35 m`, `0.60 kg`), 12 Sky (`0.20 m`, `0.22 kg`), `sim/worlds/robocon2027_arena.sdf` & `sim/models/robocon2027_field/` untouched vs `HEAD`.
 
----
+## 3. Latest Simulation Runs (`M3-0` Exit Gate Status)
+- **`step4_v11_red_14`** (`/tmp/m3_0_red_14/`, 180s GUI Red `--stack-mode --sky-layout v11 --sky-visual yellow`): **PASS**
+  - **Score:** **125 pts** (`transfer=25/5`, `l1=100/5`, `sky_blocks_on_top=1`, `fail=0, fr=0, vr=0, needs_review=false`, `0` 6.x violations).
+  - `[TR sky_ref]` `ex=0.096, ey=0.009` (`0.86s` lock-to-close, 0 repivot), `[TR sky_ret_x_anchor] dx=-0.1090` -> `[TR l1_reloc] dx=-0.015`, Sky `8.1` @ **`140.31s`**, `[BR grasp] ok=1 gap=0.194 wit=11 veto=0 to=0`, 0 wall chatter, `[BR sky_local]` -> `PLACE_BLOCK` @ `162.57s`, **`sky_10` RED top @ `165.19s`**.
+- **`step4_v11_red_15`** (`/tmp/m3_0_red_15/`, 180s GUI Red `--stack-mode --sky-layout v11 --sky-visual yellow`): **HOLD (Stop Rule Triggered on `Red 2/5`)**
+  - **Score:** **85 pts** (`transfer=25/5`, `l1=60/4`, `sky_blocks_on_top=0`, `fail=0, fr=0, vr=0`).
+  - Upstream pipeline again hit fast split (`[TR sky_ref] ey=0.009`, `8.1` @ `142.81s`, `[BR grasp] ok=1 wit=10 veto=0`, `[BR sky_local]` -> `PLACE_BLOCK` @ `162.11s`), and `sky_10` landed at `(-2.688, -2.705, 1.400)` on `L1_RED_S` @ **`164.670s`**, BUT judge emitted `team="neutral"` (`ClassifySkyTopFace` did not return `RED`).
+  - **Observed anomaly:** During TR `PLACE_RELEASE` on `red_15`, `[TR lower_stop] task=2 sky=1 reason=lag_contact lj=0.065 cmd=-0.002 hold=0.068` (vs `red_14` `floor lj=-0.017`); `trace.jsonl` shows `sky_10` was already ~58 mm lower during TR carry/lower, paused at `z=0.7414` (`sqrt(2)*0.10 + 0.60`), and tipped `0 -> 47.12°` eastward onto an adjacent face between `142.12s` and `142.94s`.
+  - **Astra diagnosis in progress:** [docs/plans/astra_red15_followup.md](plans/astra_red15_followup.md) sent to GPT-6.3 Astra High (`dispatch: ctx_e1a2453a062f`, `run_a8a32cc88ae3`). Early worker note already confirmed `58 mm` pre-lower carry loss + cube tip around Transfer edge; full root-cause & fix instruction queued on `ctx_e1a2453a062f`.
 
-## 1. Tiến độ đã hoàn thành & Kiểm chứng thực tế
+## 4. Modified / Added Files (Included in Progress Commit)
+- Source & Tests: `src/robocon_nav/include/robocon_nav/planner_nav.hpp`, `src/robocon_nav/src/planner_nav.cpp`, `src/robocon_vision/include/robocon_vision/vision_pipeline.hpp`, `src/robocon_vision/src/vision_pipeline.cpp`, `src/robocon_vision/test/test_robocon_vision.cpp`, `src/robocon_mission/include/robocon_mission/mission_fsm.hpp`, `src/robocon_mission/src/mission_base.cpp`, `src/robocon_mission/src/tr_node.cpp`, `src/robocon_mission/src/br_node.cpp`, `src/robocon_mission/test/test_robocon_mission.cpp`.
+- Docs & Plans: `docs/checkpoint.md`, `docs/competition_strategy_rules.md`, `docs/plans/astra_handover_brief.md`, `docs/plans/astra_m3_0_red_13_review.md`, `docs/plans/astra_red15_followup.md`, `docs/plans/opus_m3_0_m3_1_decisions.md`, `docs/plans/opus_m3_0_resume_brief.md`.
 
-### A. Kiểm toán toàn bộ Luật ABU Robocon 2027 (V1.1) — DONE
-- Đã tải đầy đủ tài liệu chính thức vào `docs/official_rules/` (`Rulebook V1.1` 31p, `Appendix V1.1` 10p + `page-01..10.png`, `Redline V1.1` 35p, `FAQ V1.0` 12p, `Figure 4 p.15`).
-- Xuất bản 2 tài liệu chuẩn dùng chung:
-  - [rulebook_compliance.md](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/docs/rulebook_compliance.md)
-  - [competition_strategy_rules.md](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/docs/competition_strategy_rules.md)
-- Đã hủy các phương án đặt Earth từ L1 lên L2 (`S-155 / S-195 / S-225`) do vi phạm **Rule 3.5.4 + FAQ 3l/3m/3n/3o**.
-
-### B. Build & Unit/Pytest Regression (đã verify trên code hiện tại)
-- `colcon build --packages-select robocon_judge robocon_vision robocon_mission`: **PASS**.
-- `unset RMW_IMPLEMENTATION && colcon test --packages-select robocon_judge robocon_vision robocon_mission`: **43 tests, 0 errors, 0 failures, 0 skipped**.
-- `pytest tests/`: **4 passed in 0.01s** ([test_geometry_oracle.py](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/tests/test_geometry_oracle.py), [test_match_acceptance.py](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/tests/test_match_acceptance.py)).
-
-### C. Tiến độ `M3-0` Compliance & `--sky-layout v11`
-1. **Judge Compliance (`C1, C4-judge, C5 warn, C8, C9, held_by & touchdown`) — DONE**:
-   - `field_spec.hpp/.cpp`: `FindBuildingSpot` default `tol_xy = 0.0`, `L1Platform` dung sai ±30 mm.
-   - `judge_engine.hpp/.cpp` & `robocon_judge_node.cpp`:
-     - Bắt buộc BR có mặt trên L2 khi đặt Earth (`FAILURE 3.5.4/FAQ3n`) hoặc Sky (`FORCED_RETRY`); kiểm tra `FAQ 8b` phẳng `cos 5°` + chứa hoàn toàn trong ô `500x500`; cảnh báo `C5` vùng bậc cũ `±[1.45, 1.85], |y|<=0.85`; thu hồi hành lang `FAQ 6a` sau khi vào L1.
-     - `C8`: loại trừ khối đặt tĩnh >= 0.30s khỏi `held_by`; thêm kiểm tra khoảng cách tới đầu ngàm (`d_jaw < 0.28`) khi vươn tay đặt tháp (`extend_joint = 0.40..0.45 m`) và siết cửa sổ chạm sàn tầng đáy Earth `< 0.025 m` (cùng unit test mới trong [test_judge_engine.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_judge/test/test_judge_engine.cpp)).
-     - `C9`: thêm các điểm đầu ngàm & kiểm tra bánh xe L2 trong `footprint_xy`.
-2. **Robot & World V1.1 (`C2, C3, C4, C5, C6`) — DONE**:
-   - [generate_robots.py](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/scripts/generate_robots.py) & `sim/models/*/model.sdf`: giới hạn chiều cao BR tối đa `1.180 m <= 1.20 m`, Start Zone margin `10 mm` (BR `y=-5.230`) / `25 mm` (TR `y=-5.205`); xóa plugin ngàm trên trùng lặp ở TR; sửa PID khớp `cam_tilt_joint` (`p=0.40, i=0.02, d=0.015`) hết lỗi dội tốc độ `±2.0 rad/s` kẹt ở `0.19 rad`.
-   - [planner_nav.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_nav/src/planner_nav.cpp): chặn dải `±[1.45, 1.85], |y|<=0.85` (bậc cũ đã bỏ ở V1.1).
-   - [generate_official_world.py](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/scripts/generate_official_world.py) & [run_match.py](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/scripts/run_match.py): mặc định `--sky-layout v11` (12 khối Sky theo Figure 4, tâm trống), tùy chọn `--sky-visual {yellow,bicolor}`.
-   - Đã chạy kiểm chứng 180s GUI trên `competition_ws` (`artifacts/m3_0/step3_red_05`): **125 pts, fail=0, fr=0, vr=0**.
-3. **TR `v11` Sky & Vision (`step4_v11_red_01` → `step4_v11_red_09`) — CÒN 1 BƯỚC TỐI ƯU THỜI GIAN**:
-   - [vision_pipeline.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_vision/src/vision_pipeline.cpp): mở rộng `LocateGroundSky` theo `approach_yaw`, nâng trần `world.z <= 0.215`, lọc bỏ màu vàng cam của ngàm robot (`G/R >= 0.85`).
-   - [tr_node.cpp](file:///home/long/orca/workspaces/Autonomous-Robot/robot-development/src/robocon_mission/src/tr_node.cpp): bổ sung neo LiDAR tường L1 Nam `y=-2.999` (`l1_y_anchor`), tách 3 pha tiếp cận Sky `v11_stage_` ở `y=-5.015` bù lệch trục bánh xe `+0.12 m`, chốt `sky_cam_still`, thêm `retreat_cleared_` khi rút khỏi Transfer ở `RETREAT_CHECK_MANDATE`.
-   - **Kết quả chạy GUI 180s mới nhất (`artifacts/m3_0/step4_v11_red_09`)**:
-     - `total_points = 85` (`transfer_deliveries = 5` gồm 4 Earth + `sky_10`, `l1_blocks_placed = 4`), **`failure_count = 0, forced_retry_count = 0, voluntary_retry_count = 0, needs_review = false`**.
-     - Tiến độ chi tiết: `earth_red_05/15` đặt xong `70.23s`, `earth_red_04/14` đặt xong `115.78s`, `sky_10` giao Transfer `155.39s`, BR quay lại `L1_RED_S` đến `(-2.11, -2.00)` lúc `178.58s` (chỉ thiếu ~4–5s trước tiếng còi `180.0s` để hạ `sky_10` lên tháp cho điểm `125`).
-
----
-
-## 2. Vấn đề tồn tại / Blockers hiện tại
-1. **Chu trình `v11` Sky (`TR` + `BR`) còn chậm ~5–8s ở cuối trận (`85 pts` thay vì `≥ 125 pts`)**:
-   - `TR sky_ref` còn lệch ~4 cm sang `+X` (`block=(-0.359, -4.638)` vs tâm `-0.400`), kích hoạt `tr_realign_back_` mất ~4–5s ngay trước khi gắp `sky_10` (`grasp` lúc `~126s`, giao Transfer lúc `155.4s`).
-   - `RETREAT_CHECK_MANDATE` chờ tại `y=-0.10` / Transfer khiến BR chỉ bắt đầu di chuyển lấy Sky khá muộn (~`160s`), thiếu ~4–5s ở điểm cuối `(-2.11, -2.00)` → `(-2.70, -2.70)`.
-2. **Chưa chạy hồi quy `M3-0` cho đội Xanh (`blue`, `v11`), hồi quy `G1` (`stack_mode=false`), và `competition_ws` check** để đóng cổng `M3-0` với Opus.
-3. **Chưa làm `M3-1`, `M3-2`, `M3-3`, `M5`** (đang xếp lịch tuần tự sau cổng `M3-0`).
-
----
-
-## 3. Trạng thái tiến trình & Git
-- **Gazebo / ROS 2 / bridge**: 0 tiến trình đang chạy (sạch).
-- **Claude Opus terminal**: `term_ffdc6118-5b28-4873-b3c6-1a346465a8b2` đang mở/idle ở workspace, sẵn sàng nhận báo cáo sau khi đóng cổng `M3-0`.
-- **Git / GitHub**: chuẩn bị commit & push tiến độ lên nhánh `robot-development` tại `https://github.com/duclong2410/Autonomous-Robot.git` (loại bỏ cache, build, artifacts, và các file tạm `docs/plans/opus_m2_checkin*`).
-
----
-
-## 4. Hành động tiếp theo chính xác (Exact Next Action)
-1. **Rút ngắn ~8–10s cuối chu trình `v11` Sky để đạt `125 pts` (`Sky <= 172s`)**:
-   - Kiểm tra nguyên nhân lệch `+4 cm` X trong `LocateGroundSky` / `tr_node.cpp` (tránh kích hoạt `tr_realign_back_` mất 4–5s khi `ey <= 0.055`, hoặc giữ `TR` tiến nhanh hơn từ `(-3.50, 3.25)` → `(-0.40, -5.06)` và dọn sạch Transfer nhanh sau khi thả Sky).
-   - Cân nhắc rút ngắn nhẹ pha quan sát/tiếp cận ở `tr_node.cpp` / `br_node.cpp` sao cho vẫn giữ `0` failure, `0` forced retry.
-2. **Đóng cổng `M3-0` với Opus 5.5 High**:
-   - Chạy `colcon test` (`43/43+`) + `pytest` (`4/4`) + multi-run `Red` & `Blue` GUI 180s trên `--sky-layout v11` (đạt `>= 125 pts`, `0` fail/retry/cảnh báo 6.x, `BR H <= 1.18 m`, `Sky <= 176s`) + kiểm tra hồi quy `G1` (`stack_mode=false`) & `--sky-layout competition_ws`.
-   - Gửi báo cáo kiểm chứng `M3-0 PASS` cho Opus (`term_ffdc6118-5b28-4873-b3c6-1a346465a8b2`) để kích hoạt tuần tự **`M3-1` → `M3-2` (`S-170`) → `M3-3` (`L2 Climb + Mustika`) → `M5` (2v2 `--robots both`) → `FINAL INDEPENDENT OPUS REVIEW PASS`**.
+## 5. Exact Next Action On Resume
+1. Verify no stale Gazebo processes (`pgrep -af "[g]z"`).
+2. Read Astra High's completed `red_15` diagnosis & fix instructions from Orca (`$ORCA orchestration check --run run_a8a32cc88ae3 ...` / `$ORCA orchestration worker-read --dispatch ctx_e1a2453a062f --source auto`; reuse live Astra tab `term_9ca6f019-f5c2-4d1f-b518-58f28b8f2ade` — do NOT spawn duplicate Codex workers).
+3. Implement Astra's fix, rebuild (`colcon build --packages-select robocon_mission`), re-verify all unit tests (`>= 44/44`) & `pytest` (`4/4`).
+4. Run full `M3-0` Exit Gate from `0/5`: **5 consecutive Red + 5 consecutive Blue** 180s GUI `v11 yellow`, **`1x competition_ws Red`**, and **`1x G1 stack_mode=false Red`** -> submit evidence to Astra High for independent **`M3-0 PASS`**.
+5. Continue sequentially per roadmap: **`M3-1`** (`C10` -> `I-SKY` -> `C2b` Flip) -> **`M3-2`** (`S-170`) -> **`M3-3`** (`A7-b` + Mustika `S-170M`/`S-420`) -> **`M5`** (`2v2` scrimmages & Final Independent Astra PASS). Keep **M4** postponed.

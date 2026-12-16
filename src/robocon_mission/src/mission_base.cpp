@@ -99,8 +99,8 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
                                        1.0 - 2.0 * (mq.y * mq.y + mq.z * mq.z));
         double dt = (state_.last_odom_t >= 0.0) ? (t - state_.last_odom_t) : 0.02;
         state_.last_odom_t = t;
+        double v_eff = state_.v_wheel;
         if (dt > 0.0 && dt < 0.50) {
-          double v_eff = state_.v_wheel;
           if (state_.has_odom_pose) {
             double mid_yaw = state_.prev_odom_yaw + 0.5 * NormalizeAngle(oyaw - state_.prev_odom_yaw);
             double ds = (ox - state_.prev_odom_x) * std::cos(mid_yaw) +
@@ -115,6 +115,11 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
         state_.prev_odom_y = oy;
         state_.prev_odom_yaw = oyaw;
         state_.has_odom_pose = true;
+        state_.pose_history.push_back(
+            {t, slam_.EstimatePose(), v_eff, state_.w_wheel, state_.pitch, state_.gyro_z});
+        while (state_.pose_history.size() > 160) {
+          state_.pose_history.pop_front();
+        }
         watchdog_.UpdateStreamTime("odom", state_.sim_time);
       });
 
@@ -130,6 +135,9 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
   sub_scan_ = create_subscription<sensor_msgs::msg::LaserScan>(
       ns_ + "/scan", latest_sensor_qos, [this](const sensor_msgs::msg::LaserScan::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
+        double scan_t = static_cast<double>(m->header.stamp.sec) + 1e-9 * static_cast<double>(m->header.stamp.nanosec);
+        if (scan_t <= 0.0) scan_t = state_.sim_time;
+        state_.scan_stamp = scan_t;
         const double jl = JointPos("left_jaw_joint"), jr = JointPos("right_jaw_joint");
         const double ext = JointPos("extend_joint", 0.0);
         const bool mask_blade = (role_ == RobotRole::TR);
@@ -156,7 +164,10 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
       ns_ + "/rgb/image", latest_sensor_qos, [this](const sensor_msgs::msg::Image::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
         state_.latest_bgr = DecodeRgbImage(*m);
-        state_.cam_stamp = static_cast<double>(m->header.stamp.sec) + 1e-9 * static_cast<double>(m->header.stamp.nanosec);
+        double t = static_cast<double>(m->header.stamp.sec) + 1e-9 * static_cast<double>(m->header.stamp.nanosec);
+        if (t <= 0.0) t = state_.sim_time;
+        state_.rgb_stamp = t;
+        state_.cam_stamp = t;
         state_.has_image = !state_.latest_bgr.empty();
         watchdog_.UpdateStreamTime("rgb", state_.sim_time);
       });
@@ -165,6 +176,9 @@ RobotAgentBase::RobotAgentBase(const std::string& node_name, RobotRole role)
       ns_ + "/depth/image", latest_sensor_qos, [this](const sensor_msgs::msg::Image::SharedPtr m) {
         std::lock_guard<std::mutex> lk(mtx_);
         state_.latest_depth = DecodeDepthImage(*m);
+        double t = static_cast<double>(m->header.stamp.sec) + 1e-9 * static_cast<double>(m->header.stamp.nanosec);
+        if (t <= 0.0) t = state_.sim_time;
+        state_.depth_stamp = t;
         state_.has_depth = !state_.latest_depth.empty();
         watchdog_.UpdateStreamTime("depth", state_.sim_time);
       });
@@ -207,14 +221,22 @@ double RobotAgentBase::JointPos(const std::string& name, double fallback) const 
   return (it != state_.joints.end()) ? it->second : fallback;
 }
 
-Eigen::Isometry3d RobotAgentBase::ComputeWorldCameraTransform() const {
-  Pose2D p = slam_.EstimatePose();
-  double z_floor = slam_.EstimatedElevationZ();
+Eigen::Isometry3d RobotAgentBase::ComputeBaseCameraTransform() const {
   double lift = JointPos("lift_joint", 0.0);
   double base_tilt = (role_ == RobotRole::TR) ? 0.12 : 0.18;
   double cam_tilt = base_tilt + JointPos("cam_tilt_joint", 0.0);
   double base_cam_x = (role_ == RobotRole::TR) ? 0.14 : 0.16;
   double base_cam_z = (role_ == RobotRole::TR) ? (0.44 + lift) : 0.47;
+
+  Eigen::Isometry3d T_base_cam = Eigen::Isometry3d::Identity();
+  T_base_cam.translation() = Eigen::Vector3d(base_cam_x, 0.0, base_cam_z);
+  T_base_cam.linear() = Eigen::AngleAxisd(cam_tilt, Eigen::Vector3d::UnitY()).toRotationMatrix();
+  return T_base_cam;
+}
+
+Eigen::Isometry3d RobotAgentBase::ComputeWorldCameraTransform() const {
+  Pose2D p = slam_.EstimatePose();
+  double z_floor = slam_.EstimatedElevationZ();
 
   Eigen::Isometry3d T_w_base = Eigen::Isometry3d::Identity();
   T_w_base.translation() = Eigen::Vector3d(p.x, p.y, z_floor);
@@ -222,10 +244,55 @@ Eigen::Isometry3d RobotAgentBase::ComputeWorldCameraTransform() const {
                        Eigen::AngleAxisd(slam_.PitchRad(), Eigen::Vector3d::UnitY()) *
                        Eigen::AngleAxisd(slam_.RollRad(), Eigen::Vector3d::UnitX())).toRotationMatrix();
 
-  Eigen::Isometry3d T_base_cam = Eigen::Isometry3d::Identity();
-  T_base_cam.translation() = Eigen::Vector3d(base_cam_x, 0.0, base_cam_z);
-  T_base_cam.linear() = Eigen::AngleAxisd(cam_tilt, Eigen::Vector3d::UnitY()).toRotationMatrix();
-  return T_w_base * T_base_cam;
+  return T_w_base * ComputeBaseCameraTransform();
+}
+
+bool RobotAgentBase::InterpolatePoseAt(double stamp_s, StampedPose& out) const {
+  if (stamp_s < 0.0 || !state_.clock_received || state_.pose_history.size() < 2) {
+    return false;
+  }
+  const double age = state_.sim_time - stamp_s;
+  if (age < 0.0 || age > 0.12) {
+    return false;
+  }
+  for (size_t i = state_.pose_history.size() - 1; i > 0; --i) {
+    const auto& p0 = state_.pose_history[i - 1];
+    const auto& p1 = state_.pose_history[i];
+    if (p0.t <= stamp_s && stamp_s <= p1.t) {
+      const double span = p1.t - p0.t;
+      if (span <= 1e-6 || span > 0.04) {
+        return false;
+      }
+      const double a = (stamp_s - p0.t) / span;
+      out.t = stamp_s;
+      out.pose.x = p0.pose.x + a * (p1.pose.x - p0.pose.x);
+      out.pose.y = p0.pose.y + a * (p1.pose.y - p0.pose.y);
+      out.pose.yaw = NormalizeAngle(p0.pose.yaw + a * NormalizeAngle(p1.pose.yaw - p0.pose.yaw));
+      out.v = p0.v + a * (p1.v - p0.v);
+      out.w = p0.w + a * (p1.w - p0.w);
+      out.pitch = p0.pitch + a * (p1.pitch - p0.pitch);
+      out.gz = p0.gz + a * (p1.gz - p0.gz);
+      return true;
+    }
+  }
+  return false;
+}
+
+void RobotAgentBase::ApplyPoseCorrectionXY(double new_x, double new_y) {
+  const Pose2D old = slam_.EstimatePose();
+  const double dx = new_x - old.x;
+  const double dy = new_y - old.y;
+  slam_.CorrectPoseXY(new_x, new_y);
+  for (auto& sp : state_.pose_history) {
+    sp.pose.x += dx;
+    sp.pose.y += dy;
+  }
+}
+
+void RobotAgentBase::InvalidateCachedPath() {
+  cached_waypoints_.clear();
+  wp_idx_ = 0;
+  cached_goal_ = {999.0, 999.0, 0.0};
 }
 
 void RobotAgentBase::PublishDiagnostics(const PlannedPath& active_path) {

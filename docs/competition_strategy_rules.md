@@ -52,17 +52,17 @@ Current baseline bottleneck breakdown (`G4-125` telemetry):
 1. Revert/remove illegal `S-155` L2-from-L1 edits in `br_node.cpp` (keep verified `-0.03 m` COM improvement if FK/start-zone checks pass).
 2. Implement **`C1`–`C9` (+ `C12` validation)** from `docs/rulebook_compliance.md`:
    - `C1/C4/C8/C9` (Judge + `field_spec`): strict `3.5.4/FAQ 3m–3o`, `FAQ 8b` rotated containment inside `500×500`, clean `held_by`, full arm/jaw area projection & post-L1 corridor revocation.
-   - `C2` (`generate_robots.py` + `br_node.cpp`): lower `lift_joint` max `0.65`, lower `upper_jaw` `0.45`, `+0.10 m` lower jaw reach, clean duplicate SDF plugins.
+   - `C2` (`generate_robots.py` + `br_node.cpp`): `M3-0` lowers `lift_joint` max `0.63`, `upper_jaw` `0.50`, `+0.10 m` lower jaw reach, cleans duplicate SDF plugins; `M3-1 C2b` adjusts `upper_jaw z=0.43`, `lift_joint` cap `0.70` (`0.695` clamp) while keeping `H ≤ 1.18 m` for Sky Flip.
    - `C3` (`generate_official_world.py`): compliant Start/Retry spawn positions (`≥5 mm` clearance).
-   - `C4` (`br_node.cpp`): aim at true Spot centers `(∓2.720, ±2.720)`, **axis-aligned** (`75 mm` edge clearance!).
+   - `C4` (`br_node.cpp`): aim at true Spot centers `(∓2.720, ±2.720)`, `8° = 0.14 rad` away from barrier on Exclusive bottom Earth (`FAQ 8b` compliance inside `500×500`).
    - `C5` (`Robocon2027.stl` + `planner_nav.cpp` + `br_node.cpp`): delete non-existent V1.0 L1→L2 step cleanly.
    - `C6/C7` (`generate_official_world.py` + `tr_node.cpp` + `br_node.cpp`): 12-block Figure 4 split-color Sky world + RGB-D Sky orientation (`I-SKY`: face team color `+x_team` in Transfer within `±15°`).
-3. **Gate `M3-0`:** `10 Red + 10 Blue` GUI runs on compliant V1.1 world (12 Sky, no L2 step, `±5%` geometry / `±20%` mass checks), **100% ≥ 125 pts**, `0` Failures/Forced Retries/6.x violations, max BR height `≤ 1.18 m`, last Sky `≤ 176 s`, all C++ & pytest suites green.
+3. **Gate `M3-0`:** `5 Red + 5 Blue` GUI runs on compliant V1.1 world (`12` yellow Sky, no L2 step, `±5%` geometry / `±20%` mass checks), **100% ≥ 125 pts**, `0` Failures/Forced Retries/Voluntary Retries/`needs_review`/`6.x`/`V11_NONEXISTENT_STEP`, max BR height `≤ 1.18 m`, every Sky `≤ 172.0 s` & median `≤ 168.0 s`, `[TR sky_ref] -> phase 0->1 ≤ 2.5 s` (no repivot) in `≥4/5` per team, first-try `[TR grasp] ok=1`, `0` `[BR backup drop]`, `<2` `[BR pick guard]`; plus `1× competition_ws Red` (`≥125, Sky ≤ 176 s`) and `1× G1 stack_mode=false Red`, and all C++ (`≥43/43`) & pytest (`4/4`) suites green.
 
-### Phase `M3-1` — Sky Perception, `I-SKY` & 2v2 Opponent Sky Flipping
-- Complete `I-SKY` TR orientation + BR visual verification (`72/72` across 12 cells × 2 teams × 3 seeds).
-- Implement **`C10` (FAQ 6e priority tracker)** in Judge & BR sensor-based shared-entry gate.
-- Build safe in-place `180°` Sky Flip (`≤ 5 cm` lift, return same tower) executed opportunistically in BR idle windows on contested L1 Shared / L2 towers (`9/10` pass, `< 2 cm` Earth shift, `0` drops).
+### Phase `M3-1` — `C10` PriorityTracker, `I-SKY` Bicolor & `C2b` 180° Sky Flip
+- Implement **`C10` (FAQ 6e priority tracker)** in Judge & BR `SharedAreaClear` sensor-based shared-entry gate (`7` unit tests + `5` `--robots both` scenarios).
+- Complete `I-SKY` (`--sky-visual bicolor`, `LocateGroundSkyBicolor`, TR wrist roll `ψ_w`, BR Transfer color guard, `96/96` unit + `3+3` GUI + `6/6` `--sky-orient-perturb`).
+- Implement `C2b` BR lift/upper-jaw geometry + `scripts/check_br_flip_fk.py` (`H ≤ 1.18 m`) + safe in-place `180°` Sky Flip (`10/10` blue-up pass + `3/3` red-up decline gate).
 
 ### Phase `M3-2` — Cycle Compression & `O4` Tray → Certified `S-170`
 - Apply `O1` optimized setup layout, `O4` TR passive Sky tray (`T1 = 2 Earth + 1 Sky`, `T2 = 2 Earth + 1 Sky`), nav/lift/jaw overlap (`NavLimits` tuning), BR op `≤ 22 s`.

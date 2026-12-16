@@ -226,7 +226,7 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
                                     : Eigen::Vector2d(0.0, 1.0);
   const double u_min = explicit_yaw ? -0.18 : -0.70;
   const double u_max = explicit_yaw ? 0.14 : 0.70;
-  const double v_max = explicit_yaw ? 0.22 : 0.26;
+  const double v_max = explicit_yaw ? 0.27 : 0.26;
   std::vector<Eigen::Vector2d> samples;
   for (int row = 0; row < bgr.rows; row += 2) {
     for (int col = 0; col < bgr.cols; col += 2) {
@@ -286,6 +286,40 @@ std::optional<Eigen::Vector2d> VisionPipeline::LocateGroundSky(
   }
   if (!found) return std::nullopt;
   return nominal + (front + 0.10) * u_vec + best_cv * v_vec;
+}
+
+int VisionPipeline::SampleBaseYellowBox(
+    const cv::Mat& bgr, const cv::Mat& depth_m, const CameraIntrinsics& intr,
+    const Eigen::Isometry3d& base_from_camera,
+    double x_min, double x_max, double y_abs_max, double z_min, double z_max,
+    double* out_median_z) {
+  if (bgr.empty() || bgr.size() != depth_m.size() || bgr.type() != CV_8UC3 ||
+      depth_m.type() != CV_32FC1 || intr.fx <= 0.0 || intr.fy <= 0.0) {
+    return 0;
+  }
+  std::vector<double> zs;
+  for (int row = 0; row < bgr.rows; row += 2) {
+    for (int col = 0; col < bgr.cols; col += 2) {
+      const auto pixel = bgr.at<cv::Vec3b>(row, col);
+      // Same jaw-rejected pure yellow Sky threshold as LocateGroundSky
+      const bool is_yellow = (pixel[2] >= 120 && pixel[1] >= 120 && pixel[0] <= 75 &&
+                              pixel[1] >= static_cast<int>(0.85 * pixel[2]));
+      if (!is_yellow) continue;
+      const float depth = depth_m.at<float>(row, col);
+      if (!std::isfinite(depth) || depth < 0.18f || depth > 1.80f) continue;
+      const Eigen::Vector3d pb = base_from_camera * BackProject(col, row, depth, intr);
+      if (pb.x() >= x_min && pb.x() <= x_max && std::abs(pb.y()) < y_abs_max &&
+          pb.z() >= z_min && pb.z() <= z_max) {
+        zs.push_back(pb.z());
+      }
+    }
+  }
+  if (zs.empty()) return 0;
+  if (out_median_z != nullptr) {
+    std::sort(zs.begin(), zs.end());
+    *out_median_z = zs[zs.size() / 2];
+  }
+  return static_cast<int>(zs.size());
 }
 
 std::vector<VisionDetection> VisionPipeline::ProcessFrame(

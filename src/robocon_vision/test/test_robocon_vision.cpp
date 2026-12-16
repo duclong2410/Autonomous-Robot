@@ -321,3 +321,51 @@ TEST(VisionTest, RejectsElevatedTransferCurbBleedUpTo655mmAdjacentToSky) {
   }
   EXPECT_EQ(sky_cnt, 1);
 }
+
+TEST(VisionTest, SampleBaseYellowBoxRejectsJawsAndDetectsLift) {
+  CameraIntrinsics intr;
+  cv::Mat bgr(intr.height, intr.width, CV_8UC3, cv::Scalar(160, 160, 160));
+  cv::Mat depth(intr.height, intr.width, CV_32FC1, 4.0f);
+
+  // BR base camera: x=0.16, z=0.47, tilt=0.18 rad down
+  Eigen::Isometry3d T_bc = Eigen::Isometry3d::Identity();
+  T_bc.translation() = Eigen::Vector3d(0.16, 0.0, 0.47);
+  T_bc.linear() = Eigen::AngleAxisd(0.18, Eigen::Vector3d::UnitY()).toRotationMatrix();
+
+  // Helper to paint a patch at base-frame (bx, by, bz)
+  auto paint_base_box = [&](double bx, double by, double bz, cv::Scalar col, int half_px) {
+    const Eigen::Vector3d pc = T_bc.inverse() * Eigen::Vector3d(bx, by, bz);
+    const int uc = static_cast<int>(std::round(intr.cx - intr.fx * (pc.y() / pc.x())));
+    const int vc = static_cast<int>(std::round(intr.cy - intr.fy * (pc.z() / pc.x())));
+    cv::Rect roi(uc - half_px, vc - half_px, 2 * half_px, 2 * half_px);
+    roi &= cv::Rect(0, 0, intr.width, intr.height);
+    cv::rectangle(bgr, roi, col, -1);
+    cv::rectangle(depth, roi, cv::Scalar(static_cast<float>(pc.x())), -1);
+  };
+
+  // Paint orange-gold jaws inside lifted height (must be rejected by G/R >= 0.85)
+  paint_base_box(0.60, 0.0, 0.35, cv::Scalar(38, 165, 217), 12);
+  double z_jaws = 0.0;
+  EXPECT_EQ(VisionPipeline::SampleBaseYellowBox(
+                bgr, depth, intr, T_bc, 0.47, 0.77, 0.08, 0.241, 0.70, &z_jaws),
+            0);
+
+  // Resting Sky top/front face on Transfer deck (x=0.68, z=0.18): 0 samples in lifted box, >=12 in resting box
+  paint_base_box(0.68, 0.0, 0.18, cv::Scalar(15, 225, 235), 14);
+  EXPECT_EQ(VisionPipeline::SampleBaseYellowBox(
+                bgr, depth, intr, T_bc, 0.47, 0.77, 0.08, 0.241, 0.70, nullptr),
+            0);
+  double z_rest = 0.0;
+  EXPECT_GE(VisionPipeline::SampleBaseYellowBox(
+                bgr, depth, intr, T_bc, 0.45, 0.85, 0.08, 0.02, 0.22, &z_rest),
+            12);
+  EXPECT_NEAR(z_rest, 0.18, 0.05);
+
+  // Lifted pure yellow Sky (z=0.35): >=12 samples with median rise >= 0.10 m
+  paint_base_box(0.62, 0.0, 0.35, cv::Scalar(15, 225, 235), 14);
+  double z_lift = 0.0;
+  EXPECT_GE(VisionPipeline::SampleBaseYellowBox(
+                bgr, depth, intr, T_bc, 0.47, 0.77, 0.08, 0.241, 0.70, &z_lift),
+            12);
+  EXPECT_GE(z_lift, z_rest + 0.10);
+}
